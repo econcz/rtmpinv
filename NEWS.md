@@ -1,3 +1,14 @@
+# rtmpinv (development version)
+
+## Fixed
+* Documentation: the sweeps of the reduced model converge toward a
+  least-squares fit of the full problem if every block keeps the nonzero
+  singular directions needed for its least-squares update (as with the
+  default cutoff); with a cutoff `rcond`, applied to each block, the fit
+  depends on the partition `reduced`. The relative stopping threshold fixes
+  the premature stop in small units, but the number of sweeps can still
+  change with the units. Found in a second external review.
+
 # rtmpinv 3.0.1
 
 Version 3.0.1 fixes the defects found in an external review of version 3.0.0
@@ -14,18 +25,19 @@ Version 3.0.1 fixes the defects found in an external review of version 3.0.0
 * Reduced model: the sweeps stop when the largest change of a cell is below
   `tolerance`·max|x| (`tolerance` for a zero table) instead of
   `tolerance`·max(1, max|x|), which stopped a table in units of 10⁻⁹ after
-  one sweep (a row error of 1.875 after the conversion back); the number of
-  sweeps no longer depends on the units, nor does the table at α = 1 (for 0
-  < α < 1, the elastic-net estimate of Step 2 depends on the units, in the
+  one sweep (a row error of 1.875 after the conversion back); the threshold
+  scales with the magnitude of the table, which fixes the premature stop in
+  small units (the number of sweeps can still change with the units, and for
+  0 < α < 1, the elastic-net estimate of Step 2 depends on the units, in the
   full model as well, since its L1 and L2 terms scale differently). Found in
   an external review.
 * A 3-D array `M` raises an error ("M must be a numeric matrix.") instead of
   being flattened into one column. Found in an external review.
 * Requires rclsp ≥ 3.0.1 (the bound tolerance of the first step).
 * Documentation: the reduced model converges toward a least-squares fit of
-  the full problem with `r` = 1 and without a cutoff `rcond` (which is
-  applied to each block separately); `fixed` is the final working set of the
-  first step.
+  the full problem with `r` = 1 if every block keeps the nonzero singular
+  directions needed for its least-squares update (`rcond` is applied to each
+  block separately); `fixed` is the final working set of the first step.
 
 # rtmpinv 3.0.0
 

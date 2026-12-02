@@ -30,7 +30,10 @@
 #' and clipped to the bounds, and stop when the largest change of a cell
 #' between two sweeps is below \code{tolerance} \eqn{\cdot \max |x|}
 #' (\code{tolerance} for a zero table), or after \code{sweep_limit} sweeps
-#' with a warning. They converge toward a least-squares fit of the full problem, not
+#' with a warning. If every block keeps the nonzero singular directions needed
+#' for its least-squares update (\code{rcond} applies to each block
+#' separately; the default cutoff removes only numerically negligible singular
+#' values), they converge toward a least-squares fit of the full problem, not
 #' necessarily the minimum-norm one of the full model. In the reduced model,
 #' \code{S} and \code{slack_sign} are ignored (with a warning if \code{S} is
 #' supplied), \code{M} must consist of rows of the identity matrix (repeated
@@ -215,7 +218,7 @@
 #'
 #' @section Limitations:
 #' - **Soft totals and known values.** The totals, the known values and the rows of `zero_diagonal = TRUE` are least-squares rows: in an inconsistent system, they are traded off against each other and are not met exactly. Exact restrictions are available only as `bounds` (non-negativity, upper limits, fixed cells, `zero_diagonal = "exact"`); `S` with signed slacks makes a total an inequality only on its feasible side.
-#' - **Reduced model.** The sweeps of a reduced model converge toward a least-squares fit of the full problem, but not necessarily the minimum-norm (Step 2) solution of the full model, so that the estimate differs from the full-model estimate when the least-squares solution is not unique. The convergence is linear and can be slow (several dozen sweeps of one CLSP fit per block); a sweep limit reached issues a warning. `M` must select cells, `S` and grouped totals are not supported, and `result$model` holds the block fits of the last sweep only.
+#' - **Reduced model.** If every block keeps the nonzero singular directions needed for its least-squares update (`rcond` is applied to each block separately; the default cutoff removes only numerically negligible singular values), the sweeps of a reduced model converge toward a least-squares fit of the full problem, but not necessarily the minimum-norm (Step 2) solution of the full model, so that the estimate differs from the full-model estimate when the least-squares solution is not unique. The convergence is linear and can be slow (several dozen sweeps of one CLSP fit per block); a sweep limit reached issues a warning. `M` must select cells, `S` and grouped totals are not supported, and `result$model` holds the block fits of the last sweep only.
 #' - **Symmetrization after the fit.** `symmetric = TRUE` averages the estimate with its transpose after the fit: asymmetric bounds can then be violated (the cells are set to `replace_value`), and known cells are preserved only if their mirror cells are known with the same values.
 #' - **Step 2 needs active bounds.** Without bounds (and signed slacks), Step 2 returns the Step 1 estimate for every alpha.
 #' - **Heuristic diagnostics.** The t-tests, the sensitivity bands and the correlogram of rclsp are heuristic diagnostics without statistical coverage (see the rclsp documentation).

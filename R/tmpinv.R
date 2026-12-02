@@ -28,9 +28,9 @@
 #' known values of the block and its bounds), without slacks. The sweeps start
 #' from the minimum-norm table of the totals, with the known values inserted
 #' and clipped to the bounds, and stop when the largest change of a cell
-#' between two sweeps is below \code{tolerance}
-#' \eqn{\cdot \max(1, \max |x|)}, or after \code{sweep_limit} sweeps with a
-#' warning. They converge toward a least-squares fit of the full problem, not
+#' between two sweeps is below \code{tolerance} \eqn{\cdot \max |x|}
+#' (\code{tolerance} for a zero table), or after \code{sweep_limit} sweeps
+#' with a warning. They converge toward a least-squares fit of the full problem, not
 #' necessarily the minimum-norm one of the full model. In the reduced model,
 #' \code{S} and \code{slack_sign} are ignored (with a warning if \code{S} is
 #' supplied), \code{M} must consist of rows of the identity matrix (repeated
@@ -155,7 +155,8 @@
 #'
 #' @param r integer scalar, default = \code{1}.
 #'   Number of refinement iterations for the first step of the CLSP estimator
-#'   (used only with model rows \code{M}).
+#'   (used only with model rows \code{M}). In the reduced model with more
+#'   than one block, only \code{r = 1} is supported (an error otherwise).
 #'
 #' @param final logical scalar or \code{NULL}, default = \code{NULL}.
 #'   If \code{FALSE}, only the first step of the CLSP estimator is performed;
@@ -674,6 +675,7 @@ summary.tmpinv <- function(object, i=NULL, ...) {
       stop(.error("Both M and b_val must be defined."))
     M <- tryCatch({                                    # e.g. a failing
       if (is.null(dim(M)) || length(dim(M)) == 1L)  M <- matrix(M, nrow=1L)
+      if (length(dim(M)) > 2L) stop("an array")         # as.matrix: a column
       as.matrix(M)                                     # conversion method
     }, error=function(e) stop(.error("M must be a numeric matrix.")))
     if (ncol(M) != m * p)
@@ -731,6 +733,19 @@ summary.tmpinv <- function(object, i=NULL, ...) {
     if (i != 1L || j != 1L)
       stop(.error(paste0("Grouped totals (i, j > 1) are not supported in ",
                          "the reduced model.")))
+    # the residual-sign refinement (r > 1) builds the slacks of a block
+    # from the residuals of that block, which change between the block
+    # updates, so that the sweeps do not minimize a common objective (a
+    # 4x4 table with unit totals and a known unit diagonal, x >= 0, whose
+    # only solution is the identity, gave 0.625 on the diagonal with
+    # reduced = c(3, 3), r = 2 and every block "optimal"); one block is the
+    # full model; an invalid r is left to CLSP (clspError)
+    r_           <- dots$r
+    if (is.numeric(r_) && length(r_) == 1L && is.finite(r_) && r_ > 1 &&
+        (m > reduced[1L] - 1L || p > reduced[2L] - 1L))
+      stop(.error(paste0("r > 1 (the residual-sign refinement) is not ",
+                         "supported in the reduced model with more than ",
+                         "one block; use r = 1 or the full model.")))
     # as.integer(): 1.9, "1", TRUE gave 1
     sweep_limit  <- .whole(sweep_limit, "sweep_limit")
     # 1e300: no NA
@@ -835,7 +850,10 @@ summary.tmpinv <- function(object, i=NULL, ...) {
         result$replaced[rs, cs] <- failed(tmp)
       }
       change <- max(abs(x - x_prev))
-      if (change < tol * max(1, max(abs(x)))) {
+      # relative to the table (1 if it is 0): with max(1, max|x|), a table
+      # in units of 1e-9 stopped after one sweep
+      x_max  <- max(abs(x))
+      if (change < tol * (if (x_max > 0) x_max else 1)) {
         converged <- TRUE
         break
       }

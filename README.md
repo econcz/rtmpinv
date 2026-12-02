@@ -20,6 +20,7 @@ The method is described in Bolotov (2025), see [Bibliography](#bibliography). Ve
 - [Warnings and Troubleshooting](#warnings-and-troubleshooting)
 - [Limitations](#limitations)
 - [R-Specific Differences](#r-specific-differences)
+- [What's New in 3.0.1](#whats-new-in-301)
 - [What's New in 3.0.0](#whats-new-in-300)
 - [Citing](#citing)
 - [Acknowledgements](#acknowledgements) · [Bibliography](#bibliography) · [License](#license)
@@ -30,7 +31,7 @@ The method is described in Bolotov (2025), see [Bibliography](#bibliography). Ve
 install.packages("rtmpinv")
 ```
 
-The package requires R ≥ 4.3 and depends on [rclsp](https://cran.r-project.org/package=rclsp) ≥ 3.0.0 (installed automatically, together with [CVXR](https://cran.r-project.org/package=CVXR) ≥ 1.9.3 and its solvers OSQP, CLARABEL and HiGHS).
+The package requires R ≥ 4.3 and depends on [rclsp](https://cran.r-project.org/package=rclsp) ≥ 3.0.1 (installed automatically, together with [CVXR](https://cran.r-project.org/package=CVXR) ≥ 1.9.3 and its solvers OSQP, CLARABEL and HiGHS).
 
 ## How TMPinv Works
 
@@ -107,10 +108,10 @@ With `reduced = c(r, c)`, the table is split into contiguous blocks of at most (
 
 - the row (column) totals of a block are the entries of `b_row` (`b_col`) minus the current sums of the other blocks' cells in these rows (columns), so that the blocks are linked through the totals of the full table;
 - the known values (`M` must consist of rows of the identity matrix; repeated rows on the same cell, e.g. a known diagonal cell and x_kk = 0, are passed to the block of the cell as separate rows with their own values, as in the full model, and their mean is used only for the start), the `bounds` and an exact zero diagonal are mapped to the blocks; with `zero_diagonal = TRUE`, the zero diagonal is added as known zeros. The arguments of `rclsp::clsp()` are passed to every block fit;
-- the sweeps start from the minimum-norm table of the totals, with the known values inserted and clipped to the bounds, and stop when the largest change of a cell between two sweeps is below `tolerance` · max(1, max |x|), or after `sweep_limit` sweeps (default *100*) with a warning;
+- the sweeps start from the minimum-norm table of the totals, with the known values inserted and clipped to the bounds, and stop when the largest change of a cell between two sweeps is below `tolerance` · max |x| (`tolerance` for a zero table), or after `sweep_limit` sweeps (default *100*) with a warning;
 - `S` is ignored (with a warning), and grouped totals (`i`, `j` > 1) are not supported.
 
-Each block fit minimizes the full least-squares objective (totals and known values) over the cells of the block, so that the sweeps are block coordinate descent on a convex problem: they converge toward a least-squares fit of the full problem, which reproduces consistent totals within the bounds (Example 5). If the full problem has several least-squares solutions (the usual case), the sweeps reach one of them, not necessarily the minimum-norm (Step 2) solution of the full model. A sweep costs one CLSP fit per block, i.e. an SVD of a (r − 1 + c − 1 + k_block) × (r − 1)(c − 1) matrix instead of one of the full (m + p + k) × m·p matrix, and the number of sweeps (`result$sweeps`) depends on the problem (a few to several dozen in the examples). `result$model` holds the block fits of the last sweep; `symmetric = TRUE` averages the table after the sweeps with its transpose: for a symmetric problem (`b_row` = `b_col`, symmetric known values and bounds), the average is again a least-squares fit, but, like the sweeps, not necessarily the one of the full model. With `r` > 1, every block fit builds its residual slacks `Q` from the residuals of its own model rows, given the current values of the other blocks; with one block, the result equals the full model with the same `r`, with several blocks, it is in general not equivalent to the full model with `r` > 1.
+With `r` = 1 and without a cutoff `rcond`, each block fit minimizes the full least-squares objective (totals and known values) over the cells of the block, so that the sweeps are block coordinate descent on a convex problem: they converge toward a least-squares fit of the full problem, which reproduces consistent totals within the bounds (Example 5); the returned table is the last sweep, i.e. this fit up to the stopping rule. If the full problem has several least-squares solutions (the usual case), the sweeps reach one of them, not necessarily the minimum-norm (Step 2) solution of the full model. A sweep costs one CLSP fit per block, i.e. an SVD of a (r − 1 + c − 1 + k_block) × (r − 1)(c − 1) matrix instead of one of the full (m + p + k) × m·p matrix, and the number of sweeps (`result$sweeps`) depends on the problem (a few to several dozen in the examples). `result$model` holds the block fits of the last sweep; `symmetric = TRUE` averages the table after the sweeps with its transpose: for a symmetric problem (`b_row` = `b_col`, symmetric known values and bounds), the average is again a least-squares fit, but, like the sweeps, not necessarily the one of the full model. With one block, the reduced model equals the full model for every `r`. With several blocks, `r` > 1 raises an input error: every block fit would build its residual slacks `Q` from the residuals of its own model rows, given the current values of the other blocks, so that the objective would change between the block updates and the sweeps would not minimize a common objective (a 4 × 4 table with unit totals, a known unit diagonal and x ≥ 0, whose only solution is the identity, gave 0.625 on the diagonal with every block *'optimal'*).
 
 ### `replace_value`
 
@@ -123,7 +124,7 @@ The default `NA_real_` marks these cells as missing; `NULL` keeps the estimate. 
 
 ## Examples
 
-Each example below is self-contained; the output shown was produced by running it with rtmpinv 3.0.0 and rclsp 3.0.0 (R 4.5.3, CVXR 1.9.3, S7 1.0.0, macOS arm64; the last digits of solver-dependent values may differ across platforms and solver versions). The random tables are drawn with R's random number generator and differ from those of the pytmpinv examples.
+Each example below is self-contained; the output shown was produced by running it with rtmpinv 3.0.1 and rclsp 3.0.1 (R 4.5.3, CVXR 1.9.3, S7 1.0.0, macOS arm64; the last digits of solver-dependent values may differ across platforms and solver versions). The random tables are drawn with R's random number generator and differ from those of the pytmpinv examples.
 
 ### 1. Quick Example: an Input-Output-Type Table with x ≥ 0 and Known Cells
 
@@ -555,7 +556,7 @@ The noisy known values are inconsistent with the totals under x ≥ 0, so ρ = 0
 | `model$status$step1` | *"converged"*, *"bvls fallback"* (the CVXR fallback solved the bounded problem) or *"not converged: \<reason\>"* |
 | `model$status$final` | *"optimal"* or *"optimal_inaccurate"* (verified), *"fallback: \<reason\>"* (z = zhat) or *"skipped"* |
 | `model$zhat`, `model$zhat0` | Step 1 estimate (bounded) and the unbounded Step 1 estimate, the anchor of Step 2 |
-| `model$fixed`, `model$fixed_at` | components of z at a bound at the end of Step 1 (logical), and the pass at which they were fixed |
+| `model$fixed`, `model$fixed_at` | components of z in the final working set of Step 1 (fixed at a bound) (logical), and the pass at which they were fixed |
 | `model$A`, `model$b` | canonical system of the fit |
 
 A fit is usable as intended if `status$step1` is *"converged"* or *"bvls fallback"* and `status$final` does not start with *"fallback"*.
@@ -660,7 +661,7 @@ If `TRUE`, adds the soft model rows x_kk = 0 for the diagonal cells (least-squar
 Dimensions of the reduced problem. If specified, the problem is estimated by block-coordinate sweeps over contiguous submatrices of the original table. For example, `reduced = c(6, 6)` implies *5×5* data blocks (edge blocks may be smaller). Each dimension must be at least 3. See [Reduced Models](#reduced-block-wise-models).
 
 `sweep_limit` : *integer*, default = *100*<br>
-Maximum number of block sweeps in the reduced model (ignored in the full model). The sweeps stop when the largest change of a cell between two sweeps is below `tolerance` · max(1, max |x|); if this is not reached within `sweep_limit` sweeps, a warning is issued and the last table is returned. The number of sweeps performed is `result$sweeps`.
+Maximum number of block sweeps in the reduced model (ignored in the full model). The sweeps stop when the largest change of a cell between two sweeps is below `tolerance` · max |x| (`tolerance` for a zero table); if this is not reached within `sweep_limit` sweeps, a warning is issued and the last table is returned. The number of sweeps performed is `result$sweeps`.
 
 `symmetric` : *logical*, default = `FALSE`<br>
 If `TRUE`, enforces symmetry of the estimated solution matrix as x = 0.5 * (x + t(x)), which requires m = p. Applies to `result$x` only (after the sweeps in the reduced model). For symmetry of `result$model`, add explicit symmetry constraints to `M` in a full-model solve instead of using this flag.
@@ -691,7 +692,7 @@ Accepted and ignored: the dimensions of the table are derived from `b_row`, `b_c
 The following arguments are passed to `rclsp::clsp()` (of every block fit in the reduced model); see the rclsp documentation for the details.
 
 `r` : *integer*, default = *1*<br>
-Number of refinement iterations for the pseudoinverse-based estimator (used only with model rows `M`). For `r` > 1, the misfit of the model rows is moved into residual slacks, which changes the estimator.
+Number of refinement iterations for the pseudoinverse-based estimator (used only with model rows `M`). For `r` > 1, the misfit of the model rows is moved into residual slacks, which changes the estimator. In the reduced model with more than one block, only `r` = 1 is supported (an input error otherwise).
 
 `Z` : *numeric matrix* or `NULL` (in `...`)<br>
 A symmetric idempotent matrix (projector) defining the subspace for Bott–Duffin pseudoinversion. If `NULL`, the identity matrix is used, reducing the Bott–Duffin inverse to the Moore–Penrose case. With `bounds`, `Z` must be diagonal (0/1). In the reduced model, a `Z` would have to conform to every block, so it is of use in the full model only.
@@ -765,7 +766,7 @@ Invalid inputs signal a condition of class `c("tmpinvError", "error", "condition
 | *simpleError*: argument 1 matches multiple formal arguments | An abbreviated argument name that matches several arguments, e.g. `tmpinv(b = …)` for `b_row`, `b_col` and `b_val`. R matches the names before `tmpinv()` runs, so this error is R's own, not a `tmpinvError`; use the full names. |
 | *tmpinvError*: S must have … rows. / S must be a zero-padded subset of ±I. | `S` must have one row per total (`length(b_row)` + `length(b_col)`) and entries in {0, ±1}, at most one nonzero per row and column. An `S` without columns (e.g. `matrix(numeric(), 4, 0)`, which warned in `max()`) is `S = NULL`. |
 | *tmpinvError*: Both M and b_val must be defined. / M must have exactly … columns. / b_val must not contain inf or NaN. / M and b_val must have the same number of rows: … vs …. | Inconsistent known values. |
-| *tmpinvError*: reduced must be a pair of whole numbers (rows, columns), each ≥ 3. / Each reduced block must be at least (3, 3) …. / Grouped totals (i, j > 1) are not supported in the reduced model. / M must consist of rows of the identity matrix in the reduced model. / sweep_limit must be a positive whole number. | Unsupported reduced-model inputs. `reduced` and `sweep_limit` were converted with `as.integer()`, which truncated `c(3.9, 3)` and 1.9 and converted complex values, strings, dates and `TRUE`, while a function as `sweep_limit` signaled "cannot coerce type 'closure'". `sweep_limit` is checked in the reduced model only (it is ignored in the full model); values above `.Machine$integer.max` are used as `.Machine$integer.max`. |
+| *tmpinvError*: reduced must be a pair of whole numbers (rows, columns), each ≥ 3. / Each reduced block must be at least (3, 3) …. / Grouped totals (i, j > 1) are not supported in the reduced model. / r > 1 (the residual-sign refinement) is not supported in the reduced model with more than one block; …. / M must consist of rows of the identity matrix in the reduced model. / sweep_limit must be a positive whole number. | Unsupported reduced-model inputs. `reduced` and `sweep_limit` were converted with `as.integer()`, which truncated `c(3.9, 3)` and 1.9 and converted complex values, strings, dates and `TRUE`, while a function as `sweep_limit` signaled "cannot coerce type 'closure'". `sweep_limit` is checked in the reduced model only (it is ignored in the full model); values above `.Machine$integer.max` are used as `.Machine$integer.max`. |
 | *tmpinvError*: symmetric = TRUE requires a square matrix (m == p). | `symmetric = TRUE` for a non-square table. |
 | *tmpinvError*: Reduced model: please supply the block index using i=#. / i must be in 1..n for reduced model. | `summary()` of a reduced model without or with an invalid block index (not a single whole number in range, e.g. `TRUE`, `"1"`, `list(1)` or a function). |
 | *clspError*: alpha must be a single value in [0, 1] …. | A vector or list of α, or an invalid α. |
@@ -779,7 +780,7 @@ Invalid inputs signal a condition of class `c("tmpinvError", "error", "condition
 ## Limitations
 
 - **Soft totals and known values.** The totals, the known values and the rows of `zero_diagonal = TRUE` are least-squares rows: in an inconsistent system, they are traded off against each other and are not met exactly (Examples 3, 4 and 6). Exact restrictions are available only as `bounds` (non-negativity, upper limits, fixed cells, `zero_diagonal = "exact"`); `S` with signed slacks makes a total an inequality only on its feasible side.
-- **Reduced model.** The sweeps of a reduced model converge toward a least-squares fit of the full problem, but not necessarily the minimum-norm (Step 2) solution of the full model, so that the estimate differs from the full-model estimate when the least-squares solution is not unique (Example 5). The convergence is linear and can be slow (several dozen sweeps of one CLSP fit per block); a sweep limit reached issues a warning. `M` must select cells, `S` and grouped totals are not supported, and `result$model` holds the block fits of the last sweep only.
+- **Reduced model.** Without a cutoff `rcond`, the sweeps of a reduced model converge toward a least-squares fit of the full problem, but not necessarily the minimum-norm (Step 2) solution of the full model, so that the estimate differs from the full-model estimate when the least-squares solution is not unique (Example 5). The convergence is linear and can be slow (several dozen sweeps of one CLSP fit per block); a sweep limit reached issues a warning. `M` must select cells, `r` > 1 (with more than one block), `S` and grouped totals are not supported, and `result$model` holds the block fits of the last sweep only. A cutoff `rcond` is applied to the singular values of each block, not of the full design, so that the sweeps then fit another objective than the full model with the same cutoff: a 4 × 4 table with unit totals, a known unit diagonal and x ≥ 0 gave 0.6213 on the diagonal with `rcond = 0.4` and two or more blocks, and a larger residual on the truncated full design than the full model (without `rcond`, the identity is recovered).
 - **Symmetrization after the fit.** `symmetric = TRUE` averages the estimate with its transpose after the fit: asymmetric bounds can then be violated (the cells are set to `replace_value`, Example 7), and known cells are preserved only if their mirror cells are known with the same values.
 - **Step 2 needs active bounds.** Without bounds (and signed slacks), Step 2 returns the Step 1 estimate for every α.
 - **Heuristic diagnostics.** The t-tests, the sensitivity bands and the correlogram of rclsp are heuristic diagnostics without statistical coverage (see the rclsp documentation).
@@ -800,6 +801,16 @@ rtmpinv 3.0.0 follows pytmpinv 5.0.0 in its model, defaults, results, errors and
 
 A cross-check of rtmpinv 3.0.0 against pytmpinv 5.0.0 on 40 random tables (25 full and 15 reduced models; non-negativity and cell-specific bounds with `NaN` sides and fixed cells, known cells including repeated ones, `zero_diagonal = TRUE` and `"exact"`, `symmetric = TRUE`, inequality totals with `S`, consistent and inconsistent totals, α ∈ {0.5, 1}) gave the same statuses, the same numbers of sweeps in all reduced models and the same replaced cells. The maximum absolute differences were 6·10⁻¹⁴ for the tables `x` (5·10⁻¹⁴ in the reduced models) and 6·10⁻¹⁵ for ρ and the residuals.
 
+## What's New in 3.0.1
+
+Version 3.0.1 fixes the defects found in an external review of version 3.0.0 (as pytmpinv 5.0.1); the full list of changes is in [NEWS.md](NEWS.md).
+
+- Reduced model: `r` > 1 with more than one block raises an error. Every block fit built its residual slacks from its own model rows given the other blocks, so that the sweeps did not minimize a common objective: a 4 × 4 table with unit totals, a known unit diagonal and x ≥ 0, whose only solution is the identity, gave 0.625 on the diagonal with every block *'optimal'*. With one block, `r` > 1 is kept (the result equals the full model). Found in an external review.
+- Reduced model: the sweeps stop when the largest change of a cell is below `tolerance`·max|x| (`tolerance` for a zero table) instead of `tolerance`·max(1, max|x|), which stopped a table in units of 10⁻⁹ after one sweep (a row error of 1.875 after the conversion back); the number of sweeps no longer depends on the units, nor does the table at α = 1 (for 0 < α < 1, the elastic-net estimate of Step 2 depends on the units, in the full model as well, since its L1 and L2 terms scale differently). Found in an external review.
+- A 3-D array `M` raises an error ("M must be a numeric matrix.") instead of being flattened into one column. Found in an external review.
+- Requires rclsp ≥ 3.0.1 (the bound tolerance of the first step).
+- Documentation: the reduced model converges toward a least-squares fit of the full problem with `r` = 1 and without a cutoff `rcond` (which is applied to each block separately); `fixed` is the final working set of the first step.
+
 ## What's New in 3.0.0
 
 Version 3.0.0 adapts rtmpinv to rclsp 3.0.0 and implements the methodology of pytmpinv 5.0.0; the full list of changes is in [NEWS.md](NEWS.md).
@@ -808,7 +819,7 @@ Version 3.0.0 adapts rtmpinv to rclsp 3.0.0 and implements the methodology of py
 - `replace_value` applies only to the cells of non-converged fits and to bound violations caused by the symmetrization; `NULL` keeps the estimate; new element `replaced`.
 - `zero_diagonal = "exact"` (exact zeros via bounds); `zero_diagonal = TRUE` adds soft model rows as before, now without dropping the row x_kk = 0 of a known diagonal cell (the reduced model accepts repeated cells in `M`).
 - `S` uses signed slacks (`slack_sign = TRUE` by default), so that S_kk = ±1 makes a total a "≤"/"≥" condition on its feasible side.
-- The reduced model solves the full problem by block-coordinate sweeps (new argument `sweep_limit`, new element `sweeps`): the assembled table is the least-squares fit of the full model (it reproduces consistent totals and known values), instead of fitting each block independently with one slack per total.
+- The reduced model solves the full problem by block-coordinate sweeps (new argument `sweep_limit`, new element `sweeps`): the assembled table converges toward a least-squares fit of the full model (it reproduces consistent totals and known values), instead of fitting each block independently with one slack per total.
 - All arguments of `rclsp::clsp()` are passed through (`r`, `Z`, `rcond`, `final`, `alpha`, `scale`, `slack_sign`, solver arguments); α is a single value in [0, 1] (α = 1 by default).
 - Bounds given as `NA`, `NaN` or ±`Inf` denote unbounded sides, matrices of pairs are accepted, and malformed bounds signal a `tmpinvError`; a test suite ported from pytmpinv.
 
@@ -822,7 +833,7 @@ Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular Two-Step Conve
 
 and the version of the package you used (`packageVersion("rtmpinv")`, `citation("rtmpinv")`):
 
-rtmpinv, version 3.0.0: Tabular Matrix Problems via Pseudoinverse Estimation [R package]. [https://github.com/econcz/rtmpinv](https://github.com/econcz/rtmpinv)
+rtmpinv, version 3.0.1: Tabular Matrix Problems via Pseudoinverse Estimation [R package]. [https://github.com/econcz/rtmpinv](https://github.com/econcz/rtmpinv)
 
 ```bibtex
 @article{bolotov2025clsp,
@@ -839,14 +850,14 @@ rtmpinv, version 3.0.0: Tabular Matrix Problems via Pseudoinverse Estimation [R 
 
 @manual{rtmpinv,
   title   = {rtmpinv: Tabular Matrix Problems via Pseudoinverse Estimation},
-  note    = {R package version 3.0.0},
+  note    = {R package version 3.0.1},
   url     = {https://github.com/econcz/rtmpinv}
 }
 ```
 
 ## Acknowledgements
 
-The preparation of version 3.0.0 — code changes, tests and documentation — was assisted by Claude (Anthropic), an AI assistant.
+The preparation of versions 3.0.0 and 3.0.1 — code changes, tests and documentation — was assisted by Claude (Anthropic), an AI assistant.
 
 ## Bibliography
 Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular Two-Step Convex Optimization-Based Estimator for Ill-Posed Problems. *Mathematics*, *13*(21), 3476. [https://doi.org/10.3390/math13213476](https://doi.org/10.3390/math13213476)

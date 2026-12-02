@@ -135,7 +135,8 @@ the bounded first step in CLSP.}
 
 \item{r}{integer scalar, default = \code{1}.
 Number of refinement iterations for the first step of the CLSP estimator
-(used only with model rows \code{M}).}
+(used only with model rows \code{M}). In the reduced model with more
+than one block, only \code{r = 1} is supported (an error otherwise).}
 
 \item{final}{logical scalar or \code{NULL}, default = \code{NULL}.
 If \code{FALSE}, only the first step of the CLSP estimator is performed;
@@ -219,9 +220,9 @@ block is fitted by CLSP with the other blocks fixed at their current values
 known values of the block and its bounds), without slacks. The sweeps start
 from the minimum-norm table of the totals, with the known values inserted
 and clipped to the bounds, and stop when the largest change of a cell
-between two sweeps is below \code{tolerance}
-\eqn{\cdot \max(1, \max |x|)}, or after \code{sweep_limit} sweeps with a
-warning. They converge toward a least-squares fit of the full problem, not
+between two sweeps is below \code{tolerance} \eqn{\cdot \max |x|}
+(\code{tolerance} for a zero table), or after \code{sweep_limit} sweeps
+with a warning. They converge toward a least-squares fit of the full problem, not
 necessarily the minimum-norm one of the full model. In the reduced model,
 \code{S} and \code{slack_sign} are ignored (with a warning if \code{S} is
 supplied), \code{M} must consist of rows of the identity matrix (repeated

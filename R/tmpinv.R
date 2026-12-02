@@ -2,55 +2,72 @@
 #' Programming (CLSP)
 #'
 #' @description
-#' The Tabular Matrix Problems via Pseudoinverse Estimation (TMPinv) estimator
-#' reconstructs the cells of a table \eqn{X \in \mathbb{R}^{m \times p}} from
-#' its row and column totals and, optionally, known cells, written as an
-#' allocation problem (AP (TM)) of \code{\link[rclsp]{clsp}}. Bounds on the
-#' cells (e.g. non-negativity, upper limits, fixed cells or an exact zero
-#' diagonal) are enforced exactly by CLSP; the totals and the known values
-#' are fitted in least squares.
+#' The Tabular Matrix Problems via Pseudoinverse Estimation (TMPinv)
+#' estimator reconstructs the cells of a table
+#' \eqn{X \in \mathbb{R}^{m \times p}} from its row and column totals and,
+#' optionally, known cells. It writes the table as an allocation problem
+#' (AP (TM)) of \code{\link[rclsp]{clsp}}. Bounds on the cells (e.g.
+#' non-negativity, upper limits, fixed cells or an exact zero diagonal) are
+#' enforced exactly by CLSP; the totals and the known values are fitted in
+#' least squares.
 #'
 #' @details
 #' The totals, the known values in \code{M} and the rows of
-#' \code{zero_diagonal = TRUE} are least-squares rows: if they are consistent
-#' and compatible with the bounds, they are reproduced exactly (up to
-#' rounding); otherwise, they are traded off against each other. Only
+#' \code{zero_diagonal = TRUE} are least-squares rows. If they are
+#' consistent and compatible with the bounds, they are reproduced up to
+#' rounding, unless a cutoff \code{rcond} discards a direction needed to
+#' reproduce them; otherwise, they are traded off against each other. Only
 #' \code{bounds} (and the signs of the slacks of \code{S}) are enforced
-#' exactly, in Step 1 of CLSP by bounded-variable least squares and in Step 2
-#' as constraints of the convex program. See \code{\link[rclsp]{clsp}} for the
-#' two steps.
+#' exactly: in Step 1 of CLSP by bounded-variable least squares, in Step 2
+#' as constraints of the convex program. See \code{\link[rclsp]{clsp}} for
+#' the two steps.
 #'
 #' \strong{Reduced model.} With \code{reduced = c(r, c)}, the table is split
 #' into contiguous blocks of at most \eqn{(r - 1) \times (c - 1)} cells, and
-#' the full problem is solved by block-coordinate (Gauss–Seidel) sweeps: each
-#' block is fitted by CLSP with the other blocks fixed at their current values
-#' (the row and column totals minus the current sums of the other blocks, the
-#' known values of the block and its bounds), without slacks. The sweeps start
-#' from the minimum-norm table of the totals, with the known values inserted
-#' and clipped to the bounds, and stop when the largest change of a cell
-#' between two sweeps is below \code{tolerance}
-#' \eqn{\cdot \max(1, \max |x|)}, or after \code{sweep_limit} sweeps with a
-#' warning. They converge toward a least-squares fit of the full problem, not
-#' necessarily the minimum-norm one of the full model. In the reduced model,
-#' \code{S} and \code{slack_sign} are ignored (with a warning if \code{S} is
-#' supplied), \code{M} must consist of rows of the identity matrix (repeated
-#' cells, e.g. a known diagonal cell with \code{zero_diagonal = TRUE}, are
-#' kept as separate rows of their block; their mean is used only for the
-#' start), and grouped totals (\code{i}, \code{j} > 1) are not supported. A
-#' reduced model with one block equals the full model for every \code{r}.
+#' the full problem is solved by block-coordinate (Gauss–Seidel) sweeps.
+#' Each block is fitted by CLSP with the other blocks fixed at their
+#' current values: its totals are the row and column totals minus the
+#' current sums of the other blocks, together with the known values of the
+#' block and its bounds, without slacks. The details are:
+#' \itemize{
+#'   \item \emph{Start and stop.} The sweeps start from the minimum-norm
+#'     table of the totals, with the known values inserted and clipped to
+#'     the bounds. They stop when the largest change of a cell between two
+#'     sweeps is below \code{tolerance} \eqn{\cdot \max |x|}
+#'     (\code{tolerance} for a zero table), or after \code{sweep_limit}
+#'     sweeps with a warning. The threshold is relative, but the number of
+#'     sweeps can still change with the units of the table.
+#'   \item \emph{Limit.} If every block keeps the nonzero singular
+#'     directions needed for its least-squares update (the default cutoff
+#'     removes only numerically negligible singular values), the sweeps
+#'     converge toward a least-squares fit of the full problem, not
+#'     necessarily the minimum-norm one of the full model.
+#'   \item \emph{Cutoff per block.} \code{rcond} is applied to each block
+#'     separately, so that a cutoff makes the result depend on the
+#'     partition.
+#'   \item \emph{Restrictions.} \code{S} and \code{slack_sign} are ignored
+#'     (with a warning if \code{S} is supplied), \code{M} must consist of
+#'     rows of the identity matrix, and grouped totals (\code{i}, \code{j}
+#'     > 1) are not supported. Repeated cells (e.g. a known diagonal cell
+#'     with \code{zero_diagonal = TRUE}) are kept as separate rows of their
+#'     block; their mean is used only for the start.
+#'   \item \emph{One block.} A reduced model with one block equals the full
+#'     model (without \code{S}) for every \code{r}.
+#' }
 #'
 #' \strong{replace_value.} Since the bounds are enforced by CLSP,
-#' \code{replace_value} applies only to the cells of a (full or block) model
-#' whose bounded Step 1 did not converge (\code{status$step1} starting with
-#' \code{"not converged"}; in the reduced model, a block fit of the last
-#' sweep) and to the cells that violate their bounds by more than
-#' \code{tolerance} after the symmetrization (\code{symmetric = TRUE} with
-#' asymmetric bounds). With \code{symmetric = TRUE}, the replaced cells are
-#' mirrored. The replaced cells are marked in \code{replaced}.
+#' \code{replace_value} applies only to two kinds of cells: 1) the cells of
+#' a (full or block) model whose bounded Step 1 did not converge
+#' (\code{status$step1} starting with \code{"not converged"}; in the reduced
+#' model, a block fit of the last sweep); 2) the cells that violate their
+#' bounds by more than \code{tolerance} after the symmetrization
+#' (\code{symmetric = TRUE} with asymmetric bounds). With
+#' \code{symmetric = TRUE}, the replaced cells are mirrored. The replaced
+#' cells are marked in \code{replaced}.
 #'
-#' Version 3.0.0 of \pkg{rtmpinv} implements the methodology of version 5.0.0
-#' of the Python package \pkg{pytmpinv} (and of \pkg{pyclsp} 5.0.0 through
-#' \pkg{rclsp} 3.0.0).
+#' Version 3.0.0 of \pkg{rtmpinv} implements the methodology of version
+#' 5.0.0 of the Python package \pkg{pytmpinv} (and of \pkg{pyclsp} 5.0.0
+#' through \pkg{rclsp} 3.0.0).
 #'
 #' @param S numeric matrix with \code{length(b_row) + length(b_col)} rows,
 #'   optional.
@@ -123,9 +140,9 @@
 #' @param symmetric logical scalar, default = \code{FALSE}.
 #'   If \code{TRUE}, enforces symmetry of the estimated matrix via
 #'   \code{x <- 0.5 * (x + t(x))}, which requires \eqn{m = p}. This applies
-#'   to \code{tmpinv$x} only (after the sweeps in the reduced model). For
-#'   symmetry in the model, add explicit symmetry rows to \code{M} in a
-#'   full-model solve instead of using this flag.
+#'   to the element \code{x} of the result only (after the sweeps in the
+#'   reduced model). For symmetry in the model, add explicit symmetry rows to
+#'   \code{M} in a full-model solve instead of using this flag.
 #'
 #' @param bounds \code{NULL}, a pair \code{c(low, high)}, a list of pairs or
 #'   an \eqn{(m p) \times 2} matrix, default = \code{NULL}.
@@ -155,7 +172,8 @@
 #'
 #' @param r integer scalar, default = \code{1}.
 #'   Number of refinement iterations for the first step of the CLSP estimator
-#'   (used only with model rows \code{M}).
+#'   (used only with model rows \code{M}). In the reduced model with more
+#'   than one block, only \code{r = 1} is supported (an error otherwise).
 #'
 #' @param final logical scalar or \code{NULL}, default = \code{NULL}.
 #'   If \code{FALSE}, only the first step of the CLSP estimator is performed;
@@ -213,12 +231,48 @@
 #' is signaled for malformed inputs.
 #'
 #' @section Limitations:
-#' - **Soft totals and known values.** The totals, the known values and the rows of `zero_diagonal = TRUE` are least-squares rows: in an inconsistent system, they are traded off against each other and are not met exactly. Exact restrictions are available only as `bounds` (non-negativity, upper limits, fixed cells, `zero_diagonal = "exact"`); `S` with signed slacks makes a total an inequality only on its feasible side.
-#' - **Reduced model.** The sweeps of a reduced model converge toward a least-squares fit of the full problem, but not necessarily the minimum-norm (Step 2) solution of the full model, so that the estimate differs from the full-model estimate when the least-squares solution is not unique. The convergence is linear and can be slow (several dozen sweeps of one CLSP fit per block); a sweep limit reached issues a warning. `M` must select cells, `S` and grouped totals are not supported, and `result$model` holds the block fits of the last sweep only.
-#' - **Symmetrization after the fit.** `symmetric = TRUE` averages the estimate with its transpose after the fit: asymmetric bounds can then be violated (the cells are set to `replace_value`), and known cells are preserved only if their mirror cells are known with the same values.
-#' - **Step 2 needs active bounds.** Without bounds (and signed slacks), Step 2 returns the Step 1 estimate for every alpha.
-#' - **Heuristic diagnostics.** The t-tests, the sensitivity bands and the correlogram of rclsp are heuristic diagnostics without statistical coverage (see the rclsp documentation).
-#' - **Dense matrices.** All matrices are dense, and the number of unknowns is m*p: the canonical matrix of a full model has (m + p + k) x m*p entries, and rclsp computes its SVD and stores a (m*p) x (m*p) projector `Z`. A 40 x 40 table takes about 2 s in the full model; much larger tables require the reduced model or another method. In an external stress test (peak process memory, one run each), the full model exceeded 1 GB from a 64 x 64 table on, while the reduced model completed 128 x 128 in about 200 MB.
+#' - **Soft totals and known values.** The totals, the known values and
+#'   the rows of `zero_diagonal = TRUE` are least-squares rows: in an
+#'   inconsistent system, they are traded off against each other, although an
+#'   individual row may still be met exactly. Exact restrictions are available
+#'   only as `bounds` (non-negativity, upper limits, fixed cells,
+#'   `zero_diagonal = "exact"`); `S` with signed slacks makes a total an
+#'   inequality only on its feasible side.
+#' - **Reduced model.** With `r` = 1, and if every block keeps the
+#'   nonzero singular directions needed for its least-squares update (the
+#'   default cutoff removes only numerically negligible singular values), the
+#'   sweeps converge toward a least-squares fit of the full problem. This fit is
+#'   not necessarily the minimum-norm (Step 2) solution of the full model, so
+#'   that the estimate differs from the full-model estimate when the
+#'   least-squares solution is not unique. The convergence is linear and can be
+#'   slow (several dozen sweeps of one CLSP fit per block); a sweep limit
+#'   reached issues a warning. `M` must select cells, `r` > 1 (with more
+#'   than one block), `S` and grouped totals are not supported, and
+#'   `result$model` holds the block fits of the last sweep only.
+#' - **Blockwise rank cutoffs.** A cutoff `rcond` is applied to the
+#'   singular values of each block, not of the full design, so that the sweeps
+#'   then fit another objective than the full model with the same cutoff, and
+#'   the result depends on the partition.
+#' - **Units.** The stopping threshold of the sweeps, `tolerance` *
+#'   max |x|, scales with the magnitude of the table, but the number of sweeps
+#'   can still change with its units. For 0 < alpha < 1, the Elastic Net
+#'   estimate of Step 2 depends on the units (in the full model as well).
+#' - **Symmetrization after the fit.** `symmetric = TRUE` averages
+#'   the estimate with its transpose after the fit: asymmetric bounds can then
+#'   be violated (the cells are set to `replace_value`), and known cells are
+#'   preserved only if their mirror cells are known with the same values.
+#' - **Step 2 needs active bounds.** Without bounds (and signed slacks),
+#'   Step 2 returns the Step 1 estimate for every alpha.
+#' - **Heuristic diagnostics.** The t-tests, the sensitivity bands and the
+#'   correlogram of rclsp are heuristic diagnostics without statistical coverage
+#'   (see the rclsp documentation).
+#' - **Dense matrices.** All matrices are dense, and the number of
+#'   unknowns is m*p: the canonical matrix of a full model has (m + p + k) x m*p
+#'   entries, and rclsp computes its SVD and stores a (m*p) x (m*p) projector
+#'   `Z`. A 40 x 40 table takes about 2 s in the full model; much larger tables
+#'   require the reduced model or another method. In an external stress test
+#'   (peak process memory, one run each), the full model exceeded 1 GB from a 64
+#'   x 64 table on, while the reduced model completed 128 x 128 in about 200 MB.
 #'
 #' @references
 #' Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular
@@ -229,32 +283,35 @@
 #' @seealso \link[CVXR]{CVXR-package}
 #'
 #' @examples
-#' # AP (TM), based on a symmetric input-output-type table with known cell pairs and x >= 0
+#' # AP (TM), based on a symmetric input-output-type table with known cell
+#' # pairs and x >= 0
 #'
 #' set.seed(1)
 #'
 #' # sample (dataset)
-#' m      <- 8; p <- 8                                          # matrix dimensions (m x p)
-#' X_true <- abs(matrix(rnorm(m * p), m, p))                    # non-negative X_true
-#' X_true[matrix(runif(m * p), m, p) < 0.4] <- 0                # empty cells
-#' X_true <- (X_true + t(X_true)) / 2                           # symmetric X_true
-#' idx    <- sample.int(m * p, floor(0.15 * m * p))             # 15% of the cells (row-major)
-#' idx    <- sort(unique(c(idx, ((idx - 1) %% p) * p +          # with their mirror cells
+#' m      <- 8; p <- 8                            # matrix dimensions (m x p)
+#' X_true <- abs(matrix(rnorm(m * p), m, p))      # non-negative X_true
+#' X_true[matrix(runif(m * p), m, p) < 0.4] <- 0  # empty cells
+#' X_true <- (X_true + t(X_true)) / 2             # symmetric X_true
+#' # 15% of the cells (row-major), with their mirror cells
+#' idx    <- sample.int(m * p, floor(0.15 * m * p))
+#' idx    <- sort(unique(c(idx, ((idx - 1) %% p) * p +
 #'                              (idx - 1) %/% p + 1)))
 #'
 #' # model
-#' M      <- diag(m * p)[idx, ]                                 # rows of the identity matrix
-#' b_row  <- rowSums(X_true)                                    # row sums (length m)
-#' b_col  <- colSums(X_true)                                    # column sums (length p)
-#' b_val  <- as.vector(t(X_true))[idx]                          # known values (row-major)
+#' M      <- diag(m * p)[idx, ]                   # rows of the identity matrix
+#' b_row  <- rowSums(X_true)                      # row sums (length m)
+#' b_col  <- colSums(X_true)                      # column sums (length p)
+#' b_val  <- as.vector(t(X_true))[idx]            # known values (row-major)
 #' result <- tmpinv(
 #'               M = M, b_row = b_row, b_col = b_col, b_val = b_val,
-#'               bounds = c(0, NA),                             # x >= 0, enforced exactly
+#'               bounds = c(0, NA),               # x >= 0, enforced exactly
 #'               symmetric = TRUE,
-#'               alpha = 1                                      # unique, minimum-norm (alpha = 1)
+#'               alpha = 1                        # unique, minimum-norm
 #'           )
 #'
-#' x_free <- tmpinv(M = M, b_row = b_row, b_col = b_col,       # the same model without bounds
+#' # the same model without bounds
+#' x_free <- tmpinv(M = M, b_row = b_row, b_col = b_col,
 #'                  b_val = b_val, symmetric = TRUE)$x
 #'
 #' # results
@@ -262,30 +319,34 @@
 #' cat("X_hat:\n");   print(round(result$x, 4))
 #' cat("min(X_hat)             :", min(result$x), "\n")
 #' cat("min(X_hat), unbounded  :", round(min(x_free), 4), "\n")
-#' cat("max |row sums - b_row| :", sprintf("%.2e", max(abs(rowSums(result$x) - b_row))), "\n")
-#' cat("max |col sums - b_col| :", sprintf("%.2e", max(abs(colSums(result$x) - b_col))), "\n")
+#' cat("max |row sums - b_row| :",
+#'     sprintf("%.2e", max(abs(rowSums(result$x) - b_row))), "\n")
+#' cat("max |col sums - b_col| :",
+#'     sprintf("%.2e", max(abs(colSums(result$x) - b_col))), "\n")
 #' cat("max |known - b_val|    :", sprintf("%.2e",
 #'     max(abs(as.vector(t(result$x))[idx] - b_val))), "\n")
-#' cat("status:", result$model$status$step1, "/", result$model$status$final, "/",
-#'     result$model$status$solver, "\n")
-#' cat(sprintf("rho = %.2e, residual = %.2e, replaced = %d\n", result$model$rho,
-#'             result$model$residual, sum(result$replaced)))
+#' cat("status:", result$model$status$step1, "/", result$model$status$final,
+#'     "/", result$model$status$solver, "\n")
+#' cat(sprintf("rho = %.2e, residual = %.2e, replaced = %d\n",
+#'             result$model$rho, result$model$residual, sum(result$replaced)))
 #'
 #' ss_res <- sum((X_true - result$x)^2)
 #' ss_tot <- sum((X_true - mean(X_true))^2)
 #' cat(sprintf("R2_user_defined: %.4f\n", 1 - ss_res / ss_tot))
 #'
-#' # AP (TM) 3 x 3 with known row and column sums: lower, upper and cell-specific bounds
+#' # AP (TM) 3 x 3 with known row and column sums: lower, upper and
+#' # cell-specific bounds
 #'
-#' b_row     <- c(1, 10, 10)                                    # row sums
-#' b_col     <- c(1, 10, 10)                                    # column sums
-#' lohi      <- rep(list(c(0, NA)), 9)                          # x >= 0 for all cells,
-#' lohi[[5]] <- c(0, 4.5)                                       # x_22 <= 4.5,
-#' lohi[[9]] <- c(5, 5)                                         # x_33 = 5 (a fixed cell)
+#' b_row     <- c(1, 10, 10)                      # row sums
+#' b_col     <- c(1, 10, 10)                      # column sums
+#' lohi      <- rep(list(c(0, NA)), 9)            # x >= 0 for all cells,
+#' lohi[[5]] <- c(0, 4.5)                         # x_22 <= 4.5,
+#' lohi[[9]] <- c(5, 5)                           # x_33 = 5 (a fixed cell)
 #' cases     <- list("unbounded       " = NULL,
 #'                   "bounds = c(0, NA)" = c(0, NA),
 #'                   "cell-specific   " = lohi,
-#'                   "bounds = c(0, 4.6)" = c(0, 4.6))          # infeasible with the totals
+#'                   # infeasible with the totals
+#'                   "bounds = c(0, 4.6)" = c(0, 4.6))
 #' for (label in names(cases)) {
 #'   result <- tmpinv(b_row = b_row, b_col = b_col, bounds = cases[[label]])
 #'   model  <- result$model
@@ -296,10 +357,11 @@
 #'       " column sums:", round(colSums(result$x), 4), "\n")
 #' }
 #'
-#' # AP (TM) 3 x 3 with x >= 0: a zero diagonal as soft model rows vs. exact zeros via bounds
+#' # AP (TM) 3 x 3 with x >= 0: a zero diagonal as soft model rows vs. exact
+#' # zeros via bounds
 #'
-#' b_row <- c(10, 1, 1)                                         # row sums
-#' b_col <- c(10, 1, 1)                                         # column sums
+#' b_row <- c(10, 1, 1)                           # row sums
+#' b_col <- c(10, 1, 1)                           # column sums
 #' for (zero_diagonal in list(TRUE, "exact")) {
 #'   result <- tmpinv(b_row = b_row, b_col = b_col, bounds = c(0, NA),
 #'                    zero_diagonal = zero_diagonal)
@@ -313,7 +375,7 @@
 #' # AP (TM) 5 x 5 trade matrix with a zero diagonal and feasible totals
 #'
 #' set.seed(42)
-#' X_true <- matrix(runif(25, 0, 2), 5, 5) * (1 - diag(5))      # zero diagonal
+#' X_true <- matrix(runif(25, 0, 2), 5, 5) * (1 - diag(5))  # zero diagonal
 #' result <- tmpinv(b_row = rowSums(X_true), b_col = colSums(X_true),
 #'                  bounds = c(0, NA), zero_diagonal = "exact")
 #' cat("5 x 5, zero_diagonal = \"exact\": diagonal =", diag(result$x),
@@ -321,16 +383,17 @@
 #'
 #' # AP (TM) 3 x 3 with inconsistent totals (row sums: 21, column sums: 22)
 #'
-#' b_row <- c(1, 10, 10)                                        # row sums
-#' b_col <- c(1, 10, 11)                                        # column sums
+#' b_row <- c(1, 10, 10)                          # row sums
+#' b_col <- c(1, 10, 11)                          # column sums
 #' for (case in list(list(NULL, 1), list(c(0, NA), 0), list(c(0, NA), 0.5),
 #'                   list(c(0, NA), 1))) {
 #'   result <- tmpinv(b_row = b_row, b_col = b_col, bounds = case[[1]],
 #'                    alpha = case[[2]])
 #'   model  <- result$model
-#'   cat(sprintf("bounds = %s, alpha = %s: step1 = %s, final = %s, solver = %s\n",
-#'               deparse(case[[1]]), case[[2]], model$status$step1,
-#'               model$status$final, model$status$solver))
+#'   cat(sprintf(
+#'     "bounds = %s, alpha = %s: step1 = %s, final = %s, solver = %s\n",
+#'     deparse(case[[1]]), case[[2]], model$status$step1,
+#'     model$status$final, model$status$solver))
 #'   cat(sprintf("  rho = %.4f, residual = %.4f, nrmse = %.4f\n", model$rho,
 #'               model$residual, model$nrmse))
 #'   print(round(result$x, 4))
@@ -339,71 +402,82 @@
 #' }
 #'
 #' \donttest{
-#'   # AP (TM), based on a 40 x 40 trade matrix with a zero diagonal and 20% of known values,
-#'   # estimated as reduced models of (20, 20), i.e. 3 x 3 blocks of at most 19 x 19 cells
+#'   # AP (TM), based on a 40 x 40 trade matrix with a zero diagonal and 20%
+#'   # of known values, estimated as reduced models of (20, 20), i.e. 3 x 3
+#'   # blocks of at most 19 x 19 cells
 #'
 #'   set.seed(123456789)
 #'
 #'   # sample (dataset)
-#'   m      <- 40; p <- 40                                        # matrix dimensions (m x p)
-#'   X_true <- abs(matrix(rnorm(m * p), m, p))                    # non-negative X_true
-#'   X_true <- X_true * (1 - diag(m))                             # zero diagonal
-#'   idx    <- sample.int(m * p, floor(0.2 * m * p))              # 20% of the cells (row-major)
+#'   m      <- 40; p <- 40                          # matrix dimensions (m x p)
+#'   X_true <- abs(matrix(rnorm(m * p), m, p))      # non-negative X_true
+#'   X_true <- X_true * (1 - diag(m))               # zero diagonal
+#'   # 20% of the cells (row-major)
+#'   idx    <- sample.int(m * p, floor(0.2 * m * p))
 #'
 #'   # model
-#'   M      <- diag(m * p)[idx, ]                                 # rows of the identity matrix
-#'   b_row  <- rowSums(X_true)                                    # row sums (length m)
-#'   b_col  <- colSums(X_true)                                    # column sums (length p)
-#'   b_val  <- as.vector(t(X_true))[idx]                          # known values (row-major)
+#'   M      <- diag(m * p)[idx, ]                   # rows of the identity
+#'   b_row  <- rowSums(X_true)                      # row sums (length m)
+#'   b_col  <- colSums(X_true)                      # column sums (length p)
+#'   b_val  <- as.vector(t(X_true))[idx]            # known values (row-major)
 #'   result <- tmpinv(
 #'                 M = M, b_row = b_row, b_col = b_col, b_val = b_val,
-#'                 bounds = c(0, NA),                             # x >= 0
-#'                 zero_diagonal = "exact",                       # x_kk = 0 via bounds
-#'                 reduced = c(20, 20)                            # reduced models of (20, 20)
+#'                 bounds = c(0, NA),               # x >= 0
+#'                 zero_diagonal = "exact",         # x_kk = 0 via bounds
+#'                 reduced = c(20, 20)              # reduced models of (20, 20)
 #'             )
 #'
 #'   # results
-#'   shapes <- unique(t(vapply(result$model, function(v) dim(v$x), integer(2))))
+#'   shapes <- unique(t(vapply(result$model, function(v) dim(v$x),
+#'                             integer(2))))
 #'   cat("blocks:", length(result$model), " shapes:",
 #'       paste0("(", shapes[, 1], ", ", shapes[, 2], ")"), "\n")
 #'   cat("sweeps:", result$sweeps, "\n")
-#'   cat("step1 :", unique(vapply(result$model, function(v) v$status$step1, "")),
-#'       " final:", unique(vapply(result$model, function(v) v$status$final, "")), "\n")
-#'   cat("min(X_hat) =", min(result$x), " max |diag(X_hat)| =", max(abs(diag(result$x))), "\n")
-#'   cat("max |known - b_val|:", sprintf("%.1e", max(abs(as.vector(t(result$x))[idx] - b_val))), "\n")
+#'   cat("step1 :", unique(vapply(result$model, function(v) v$status$step1,
+#'                                "")),
+#'       " final:", unique(vapply(result$model, function(v) v$status$final,
+#'                                "")), "\n")
+#'   cat("min(X_hat) =", min(result$x), " max |diag(X_hat)| =",
+#'       max(abs(diag(result$x))), "\n")
+#'   cat("max |known - b_val|:",
+#'       sprintf("%.1e", max(abs(as.vector(t(result$x))[idx] - b_val))), "\n")
 #'   cat("max relative error of the totals:",
 #'       sprintf("%.1e", max(abs(rowSums(result$x) / b_row - 1),
 #'                           abs(colSums(result$x) / b_col - 1))), "\n")
 #'
 #'   ss_tot <- sum((X_true - mean(X_true))^2)
-#'   cat(sprintf("R2_user_defined: %.4f\n", 1 - sum((X_true - result$x)^2) / ss_tot))
+#'   cat(sprintf("R2_user_defined: %.4f\n",
+#'               1 - sum((X_true - result$x)^2) / ss_tot))
 #'
-#'   full   <- tmpinv(M = M, b_row = b_row, b_col = b_col, b_val = b_val,   # the full model,
-#'                    bounds = c(0, NA), zero_diagonal = "exact")           # for comparison
-#'   cat(sprintf(paste0("full model: R2_user_defined = %.4f, max |X_hat - X_full| = %.4f, ",
-#'                      "||X_hat|| / ||X_full|| = %.4f\n"),
-#'               1 - sum((X_true - full$x)^2) / ss_tot, max(abs(result$x - full$x)),
-#'               sqrt(sum(result$x^2)) / sqrt(sum(full$x^2))))
+#'   # the full model, for comparison
+#'   full   <- tmpinv(M = M, b_row = b_row, b_col = b_col, b_val = b_val,
+#'                    bounds = c(0, NA), zero_diagonal = "exact")
+#'   cat(sprintf(paste0(
+#'     "full model: R2_user_defined = %.4f, max |X_hat - X_full| = %.4f, ",
+#'     "||X_hat|| / ||X_full|| = %.4f\n"),
+#'     1 - sum((X_true - full$x)^2) / ss_tot, max(abs(result$x - full$x)),
+#'     sqrt(sum(result$x^2)) / sqrt(sum(full$x^2))))
 #' }
 #'
-#' # AP (TM) 5 x 5 with x >= 0 and 6 noisy known values (an inconsistent system), followed by the
-#' # results
+#' # AP (TM) 5 x 5 with x >= 0 and 6 noisy known values (an inconsistent
+#' # system), followed by the results
 #'
 #' set.seed(4)
 #'
 #' # sample (dataset)
-#' m      <- 5; p <- 5                                          # matrix dimensions (m x p)
+#' m      <- 5; p <- 5                            # matrix dimensions (m x p)
 #' X_true <- matrix(runif(m * p, 0, 3), m, p)
-#' X_true[matrix(runif(m * p), m, p) < 0.3] <- 0                # empty cells
-#' idx    <- sample.int(m * p, 6)                               # known cells (row-major)
+#' X_true[matrix(runif(m * p), m, p) < 0.3] <- 0  # empty cells
+#' idx    <- sample.int(m * p, 6)                 # known cells (row-major)
 #'
 #' # model
 #' result <- tmpinv(
-#'               M = diag(m * p)[idx, ], b_val = as.vector(t(X_true))[idx] + 0.3 * rnorm(6),
+#'               M = diag(m * p)[idx, ],
+#'               b_val = as.vector(t(X_true))[idx] + 0.3 * rnorm(6),
 #'               b_row = rowSums(X_true), b_col = colSums(X_true),
 #'               bounds = c(0, NA)
 #'           )
-#' model  <- result$model                                       # the "clsp" object
+#' model  <- result$model                         # the "clsp" object
 #'
 #' # results
 #' cat("X_hat:\n"); print(round(result$x, 4))
@@ -418,19 +492,22 @@
 #' print(summary(result))
 #' cat("  Bootstrap t-test (NRMSE_partial):\n")
 #' tt <- rclsp::ttest(model, sample_size = 30, seed = 4, partial = TRUE)
-#' for (key in names(tt)) cat(sprintf("    %s: %.6f\n", key, as.numeric(tt[[key]])))
+#' for (key in names(tt))
+#'   cat(sprintf("    %s: %.6f\n", key, as.numeric(tt[[key]])))
 #'
-#' # AP (TM) 3 x 3 symmetric table with an asymmetric cell-specific bound: replace_value
+#' # AP (TM) 3 x 3 symmetric table with an asymmetric cell-specific bound:
+#' # replace_value
 #'
 #' X_true    <- matrix(c(0, 2, 1,
 #'                       2, 0, 3,
 #'                       1, 3, 0), 3, byrow = TRUE)
-#' lohi      <- rep(list(c(0, NA)), 9)                          # x >= 0
-#' lohi[[2]] <- c(0, 0.1)                                       # x_12 <= 0.1, but not x_21
+#' lohi      <- rep(list(c(0, NA)), 9)            # x >= 0
+#' lohi[[2]] <- c(0, 0.1)                         # x_12 <= 0.1, but not x_21
 #' for (replace_value in list(NA_real_, NULL)) {
 #'   result <- tmpinv(b_row = rowSums(X_true), b_col = colSums(X_true),
-#'                    bounds = lohi, symmetric = TRUE, replace_value = replace_value)
-#'   rc     <- which(result$replaced, arr.ind = TRUE)            # replaced cells
+#'                    bounds = lohi, symmetric = TRUE,
+#'                    replace_value = replace_value)
+#'   rc     <- which(result$replaced, arr.ind = TRUE)  # replaced cells
 #'   rc     <- rc[order(rc[, 1], rc[, 2]), , drop = FALSE]
 #'   cat("replace_value =", deparse(replace_value), ": replaced cells =",
 #'       if (nrow(rc)) sprintf("(%d, %d)", rc[, 1], rc[, 2]) else "none", "\n")
@@ -458,8 +535,8 @@ tmpinv <- function(S=NULL, M=NULL, b_row=NULL, b_col=NULL, b_val=NULL,
   # NULL: the default, also for the bound check of x
   if (is.null(tolerance))
     tolerance <- sqrt(.Machine$double.eps)
-  # as.numeric() would drop the imaginary part, and turn a factor into level
-  # codes, a date into days or seconds since 1970
+  # as.numeric() would drop the imaginary part, turn a factor into its level
+  # codes and a date into days or seconds since 1970
   for (nm in c("S", "M", "b_row", "b_col", "b_val")) {
     v <- get(nm)
     if (is.complex(v))
@@ -500,19 +577,19 @@ tmpinv <- function(S=NULL, M=NULL, b_row=NULL, b_col=NULL, b_val=NULL,
         length(replace_value) == 1L))
     stop(.error("replace_value must be NULL, NA or a number."))
 
-  # (n_cells) Get cell count from arguments
+  # (n_cells) Number of cells from the totals and the group sizes
   if (is.null(b_row) || is.null(b_col))
     stop(.error("Both b_row and b_col must be provided."))
   if (length(b_row) < 2L || length(b_col) < 2L)
     stop(.error("Minimum length for b_row and b_col is 2."))
-  # no integer overflow
+  # as.numeric(): no integer overflow
   m       <- as.numeric(length(b_row)) * .whole(i, "i")
   p       <- as.numeric(length(b_col)) * .whole(j, "j")
   n_cells <- .cells(m, p)
   bounds  <- .bounds(bounds, n_cells)                  # (n_cells x 2) matrix
 
   # (zero_diagonal) Set the bounds of the diagonal cells to c(0, 0)
-  exact   <- is.character(zero_diagonal)
+  exact <- is.character(zero_diagonal)
   if (exact) {
     if (!identical(zero_diagonal, "exact"))
       stop(.error("zero_diagonal must be TRUE, FALSE or \"exact\"."))
@@ -529,7 +606,7 @@ tmpinv <- function(S=NULL, M=NULL, b_row=NULL, b_col=NULL, b_val=NULL,
     stop(.error("zero_diagonal must be TRUE, FALSE or \"exact\"."))
   }
 
-  # (result) Perform estimation with bounds enforced by CLSP
+  # (result) Estimate the table, with the bounds enforced by CLSP
   result <- do.call(.tmpinv.instance,
                     c(list(S=S, M=M, b_row=b_row, b_col=b_col, b_val=b_val,
                            i=i, j=j,
@@ -547,16 +624,16 @@ tmpinv <- function(S=NULL, M=NULL, b_row=NULL, b_col=NULL, b_val=NULL,
 
   # (result) Replace non-converged and out-of-bound values
   x        <- as.vector(t(result$x))                   # row-major
-  replaced <- as.vector(t(result$replaced))           |
-              (x < bounds[, 1L] - tolerance)           |
+  replaced <- as.vector(t(result$replaced)) |
+              (x < bounds[, 1L] - tolerance) |
               (x > bounds[, 2L] + tolerance)
   replaced <- matrix(replaced, nrow=m, ncol=p, byrow=TRUE)
   if (isTRUE(symmetric))
-    replaced <- replaced | t(replaced)                 # (final) symmetry
+    replaced <- replaced | t(replaced)                 # mirrored cells
   if (is.null(replace_value)) {
-    replaced[, ]           <- FALSE
+    replaced[, ] <- FALSE
   } else {
-    result$x[replaced]     <- as.numeric(replace_value)
+    result$x[replaced] <- as.numeric(replace_value)
   }
   result$replaced <- replaced
   result$call     <- call
@@ -573,7 +650,7 @@ print.tmpinv <- function(x, ...) {
   cat(sprintf("<TMPinv: %s model, %d x %d table%s>\n",
               if (isTRUE(x$full)) "full" else "reduced",
               nrow(x$x), ncol(x$x),
-              if (isTRUE(x$full)) ""                                     else
+              if (isTRUE(x$full)) "" else
               sprintf(", %d blocks, %d sweeps", length(x$model),
                       as.integer(x$sweeps))))
   cat("x:\n")
@@ -637,49 +714,52 @@ summary.tmpinv <- function(object, i=NULL, ...) {
                              sweep_limit=100L, ...) {
   # bounds: NULL or an (m * p) x 2 matrix of (low, high), row-major cells,
   # with -Inf/Inf for an unbounded side (as normalized by tmpinv())
-  dots  <- list(...)
-  # (m), (p) Process the parameters, assert conformity, and get dimensions
-  if (is.null(b_row)         || is.null(b_col)        )
+  dots <- list(...)
+  # (m), (p) Check the inputs for conformity and get the dimensions
+  if (is.null(b_row) || is.null(b_col))
     stop(.error("Both b_row and b_col must be provided."))
-  if (length(b_row) < 2L     || length(b_col) < 2L    )
+  if (length(b_row) < 2L || length(b_col) < 2L)
     stop(.error("Minimum length for b_row and b_col is 2."))
-  # e.g. a failing as.double()
+  # a tmpinvError also if the as.double() method of a class fails
   num   <- function(v, nm) tryCatch(as.numeric(v), error=function(e)
     stop(.error(sprintf("%s must be a numeric vector.", nm))))
   b_row <- num(b_row, "b_row")
-  b_col <- num(b_col, "b_col")                         # method of a class
+  b_col <- num(b_col, "b_col")
   if (!all(is.finite(b_row)) || !all(is.finite(b_col)))
     stop(.error("b_row and b_col must not contain inf or NaN."))
   i     <- .whole(i, "i")
   j     <- .whole(j, "j")
   m     <- length(b_row) * i
   p     <- length(b_col) * j
-  if (!is.null(S))                    {
+  if (!is.null(S)) {
     n_rows <- length(b_row) + length(b_col)
     # e.g. a function
     S      <- tryCatch(as.matrix(S), error=function(e)
       stop(.error("S must be a numeric matrix.")))
     if (nrow(S) != n_rows)
       stop(.error(sprintf("S must have %d rows.", n_rows)))
-    # 0: no warning of max() without S
+    # max(0, ...): no warning of max() for an S without columns
     if (!all(S == -1 | S == 0 | S == 1) ||
         max(0, colSums(abs(S))) > 1     ||
         max(0, rowSums(abs(S))) > 1)
       stop(.error("S must be a zero-padded subset of \u00b1I."))
-    # no slack columns: as S = NULL
+    # no slack columns: the same as S = NULL
     if (ncol(S) == 0L) S <- NULL
   }
-  if (!is.null(M))                    {
+  if (!is.null(M)) {
     if (is.null(b_val))
       stop(.error("Both M and b_val must be defined."))
-    M <- tryCatch({                                    # e.g. a failing
-      if (is.null(dim(M)) || length(dim(M)) == 1L)  M <- matrix(M, nrow=1L)
-      as.matrix(M)                                     # conversion method
+    # a vector is one row; an array (which as.matrix() would turn into a
+    # column) and a failing conversion method signal a tmpinvError
+    M <- tryCatch({
+      if (is.null(dim(M)) || length(dim(M)) == 1L) M <- matrix(M, nrow=1L)
+      if (length(dim(M)) > 2L) stop("an array")
+      as.matrix(M)
     }, error=function(e) stop(.error("M must be a numeric matrix.")))
     if (ncol(M) != m * p)
       stop(.error(sprintf("M must have exactly %d columns.", m * p)))
   }
-  if (!is.null(b_val))                {
+  if (!is.null(b_val)) {
     if (is.null(M))
       stop(.error("Both M and b_val must be defined."))
     b_val <- num(b_val, "b_val")
@@ -693,15 +773,17 @@ summary.tmpinv <- function(object, i=NULL, ...) {
   }
   if (!is.null(bounds) && nrow(bounds) != m * p)
     stop(.error(sprintf("bounds must have exactly %d pairs.", m * p)))
-  kw    <- dots[setdiff(names(dots), c("b", "S", "M", "m", "p", "i", "j",
-                                       "zero_diagonal", "symmetric",
-                                       "bounds", "slack_sign"))]
-  fit   <- function(...) do.call(rclsp::clsp, c(list(problem="ap", ...,
-                                                     cond_tolerance=
-                                                       cond_tolerance), kw))
+  # the arguments of clsp() that TMPinv does not set itself
+  kw     <- dots[setdiff(names(dots), c("b", "S", "M", "m", "p", "i", "j",
+                                        "zero_diagonal", "symmetric",
+                                        "bounds", "slack_sign"))]
+  fit    <- function(...) do.call(rclsp::clsp, c(list(problem="ap", ...,
+                                                      cond_tolerance=
+                                                        cond_tolerance), kw))
+  # a fit whose bounded Step 1 kept the last feasible point
   failed <- function(model) startsWith(model$status$step1, "not converged")
 
-  # perform full estimation and return the result
+  # (result) Full model: one CLSP fit
   if (is.null(reduced)) {
     result       <- list(full=TRUE, model=NULL,
                          x=matrix(NA_real_, nrow=m, ncol=p),
@@ -715,10 +797,10 @@ summary.tmpinv <- function(object, i=NULL, ...) {
     result$x     <- result$model$x
     result$replaced[, ] <- failed(result$model)
 
-  # perform reduced estimation by block sweeps and return the result
+  # (result) Reduced model: block-coordinate sweeps
   } else {
     if (is.list(reduced)) reduced <- unlist(reduced)   # of single numbers
-    # as.integer() gave 3 for 3.9, 3+2i, "3" and a Date
+    # whole numbers (as.integer() gave 3 for 3.9, 3+2i, "3" and a Date)
     if (!is.numeric(reduced) || length(reduced) != 2L ||
         !all(is.finite(reduced)) || any(reduced < 1) ||
         any(reduced != round(reduced)))
@@ -727,31 +809,45 @@ summary.tmpinv <- function(object, i=NULL, ...) {
     if (any(reduced < 3))
       stop(.error(paste0("Each reduced block must be at least (3, 3), i.e. ",
                          "2\u00d72 data blocks.")))
-    reduced      <- as.integer(pmin(reduced, .Machine$integer.max))
+    reduced <- as.integer(pmin(reduced, .Machine$integer.max))
     if (i != 1L || j != 1L)
       stop(.error(paste0("Grouped totals (i, j > 1) are not supported in ",
                          "the reduced model.")))
-    # as.integer(): 1.9, "1", TRUE gave 1
-    sweep_limit  <- .whole(sweep_limit, "sweep_limit")
-    # 1e300: no NA
-    sweep_limit  <- as.integer(min(sweep_limit,
-                                   .Machine$integer.max))
-    result       <- list(full=FALSE, model=list(),
-                         x=matrix(NA_real_, nrow=m, ncol=p),
-                         replaced=matrix(FALSE, nrow=m, ncol=p),
-                         sweeps=NULL)
-    m_subset     <- reduced[1L] - 1L
-    p_subset     <- reduced[2L] - 1L
+    # r > 1 only with one block (the full model): the residual-sign
+    # refinement builds the slacks of a block from the residuals of that
+    # block, which change between the block updates, so that the sweeps do
+    # not minimize a common objective (a 4 x 4 table with unit totals, a
+    # known unit diagonal and x >= 0, whose only solution is the identity,
+    # gave 0.625 on the diagonal with reduced = c(3, 3), r = 2 and every
+    # block "optimal"); an invalid r is left to CLSP (clspError)
+    r_ <- dots$r
+    if (is.numeric(r_) && length(r_) == 1L && is.finite(r_) && r_ > 1 &&
+        (m > reduced[1L] - 1L || p > reduced[2L] - 1L))
+      stop(.error(paste0("r > 1 (the residual-sign refinement) is not ",
+                         "supported in the reduced model with more than ",
+                         "one block; use r = 1 or the full model.")))
+    # a whole number (as.integer() gave 1 for 1.9, "1" and TRUE); 1e300 is
+    # capped, not NA
+    sweep_limit <- .whole(sweep_limit, "sweep_limit")
+    sweep_limit <- as.integer(min(sweep_limit,
+                                  .Machine$integer.max))
+    result      <- list(full=FALSE, model=list(),
+                        x=matrix(NA_real_, nrow=m, ncol=p),
+                        replaced=matrix(FALSE, nrow=m, ncol=p),
+                        sweeps=NULL)
+    m_subset    <- reduced[1L] - 1L
+    p_subset    <- reduced[2L] - 1L
     # an invalid value is left to CLSP (clspError), not as.numeric("a")
-    tol          <- dots$tolerance
-    tol          <- if (is.numeric(tol) && length(tol) == 1L)
-                      as.numeric(tol)
-                    else sqrt(.Machine$double.eps)
+    tol         <- dots$tolerance
+    tol         <- if (is.numeric(tol) && length(tol) == 1L)
+                     as.numeric(tol)
+                   else sqrt(.Machine$double.eps)
 
-    if (isTRUE(zero_diagonal)) {                       # not processed by CLSP
+    # the soft zero diagonal as known zeros (the block fits do not add it)
+    if (isTRUE(zero_diagonal)) {
       M_diag <- matrix(0, nrow=min(m, p), ncol=m * p)
       for (k in seq_len(min(m, p))) M_diag[k, (k - 1L) * p + k] <- 1
-      M      <- if (is.null(M) || length(M) == 0L) M_diag    else
+      M      <- if (is.null(M) || length(M) == 0L) M_diag else
                 rbind(M, M_diag)
       b_val  <- c(b_val, rep(0, min(m, p)))
     }
@@ -788,7 +884,8 @@ summary.tmpinv <- function(object, i=NULL, ...) {
       x_ub <- matrix(bounds[, 2L], nrow=m, ncol=p, byrow=TRUE)
     }
 
-    # (x) Start: min-norm fit of the totals, known values, bounds
+    # (x) Start: the minimum-norm table of the totals, with the known values
+    # inserted and clipped to the bounds
     shift  <- (sum(b_col) - sum(b_row)) / (m + p)      # LS shift of totals
     x      <- outer((b_row + shift) / p, (b_col - shift) / m, "+") -
               (sum(b_row) + m * shift) / (m * p)
@@ -827,15 +924,17 @@ summary.tmpinv <- function(object, i=NULL, ...) {
             M_subset <- diag(length(rs) * length(cs))[local, , drop=FALSE]
           }
         }
-        tmp      <- fit(b=b_subset, M=M_subset, m=length(rs),
-                        p=length(cs), i=i, j=j, zero_diagonal=FALSE,
-                        bounds=B_subset)
+        tmp <- fit(b=b_subset, M=M_subset, m=length(rs), p=length(cs),
+                   i=i, j=j, zero_diagonal=FALSE, bounds=B_subset)
         result$model[[length(result$model) + 1L]] <- tmp
         x[rs, cs]               <- tmp$x
         result$replaced[rs, cs] <- failed(tmp)
       }
       change <- max(abs(x - x_prev))
-      if (change < tol * max(1, max(abs(x)))) {
+      # relative to the table (1 if it is 0): with max(1, max|x|), a table
+      # in units of 1e-9 stopped after one sweep
+      x_max  <- max(abs(x))
+      if (change < tol * (if (x_max > 0) x_max else 1)) {
         converged <- TRUE
         break
       }
@@ -849,7 +948,7 @@ summary.tmpinv <- function(object, i=NULL, ...) {
     result$sweeps <- n_sweep
   }
 
-  # enforce symmetry
+  # (x) Symmetrize the table after the fit
   if (isTRUE(symmetric)) {
     if (nrow(result$x) != ncol(result$x))
       stop(.error(paste0("symmetric = TRUE requires a square matrix ",
@@ -884,7 +983,7 @@ summary.tmpinv <- function(object, i=NULL, ...) {
                  "of (low, high) pairs.")
   num  <- function(v) (is.numeric(v) || is.logical(v)) && is.null(dim(v))
   one  <- function(v) is.null(v) || (num(v) && length(v) == 1L)
-  side <- function(v, s) if (is.null(v) || is.na(v) || v == s) s     else
+  side <- function(v, s) if (is.null(v) || is.na(v) || v == s) s else
                          as.numeric(v)
   pair <- function(v) {
     if (is.list(v) && length(v) == 2L && all(vapply(v, one, logical(1L))))
@@ -893,16 +992,16 @@ summary.tmpinv <- function(object, i=NULL, ...) {
       return(c(side(v[1L], -Inf), side(v[2L], Inf)))
     stop(.error(msg))
   }
-  pairs <- if (is.null(bounds))                     list(c(NA, NA))      else
+  pairs <- if (is.null(bounds))                     list(c(NA, NA)) else
            if (is.data.frame(bounds) || is.matrix(bounds)) {
              bounds <- as.matrix(bounds)
              lapply(seq_len(nrow(bounds)), function(k) bounds[k, ])
-           }                                                             else
+           } else
            if ((is.list(bounds) && length(bounds) == 2L &&
                 all(vapply(bounds, one, logical(1L)))) ||
-               (num(bounds) && length(bounds) == 2L))  list(bounds)      else
-           if (is.list(bounds))                        bounds            else
-           if (num(bounds))                            as.list(bounds)   else
+               (num(bounds) && length(bounds) == 2L))  list(bounds) else
+           if (is.list(bounds))                        bounds else
+           if (num(bounds))                            as.list(bounds) else
            stop(.error(msg))
   if (length(pairs) != 1L && length(pairs) != n_cells)
     stop(.error(sprintf(paste0("Bounds length %d does not match number of ",

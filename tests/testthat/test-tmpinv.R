@@ -1,10 +1,11 @@
-# Regression and acceptance tests for rtmpinv 3.0.0, ported from
-# tests/test_tmpinv.py of pytmpinv 5.0.0 (26 tests). The references are
-# computed with base R and rclsp's clsp() only (see helper-tmpinv.R).
+# Regression and acceptance tests for rtmpinv 3.0.1 (37 tests), ported from
+# tests/test_tmpinv.py of pytmpinv 5.0.0 and extended by R-specific input
+# checks and the fixes of 3.0.1. The references are computed with base R
+# and rclsp's clsp() only (see helper-tmpinv.R).
 
 # 0. Package under test
-test_that("the package under test has version 3.0.0", {
-  expect_identical(as.character(utils::packageVersion("rtmpinv")), "3.0.0")
+test_that("the package under test has version 3.0.1", {
+  expect_identical(as.character(utils::packageVersion("rtmpinv")), "3.0.1")
   expect_identical(utils::packageVersion("rclsp")$major, 3L)
 })
 
@@ -430,7 +431,7 @@ test_that("alpha is a single value in [0, 1]", {
   expect_identical(do.call(tmpinv, kw)$model$alpha, 1)
   res <- do.call(tmpinv, c(kw, alpha=0))
   expect_identical(res$model$alpha, 0)
-  # ECOS in Python
+  # CLARABEL for the Lasso, as in pyclsp 5.0.0
   expect_identical(res$model$status$solver, "CLARABEL")
   res <- do.call(tmpinv, c(kw, list(alpha=0.5, reduced=c(3, 3))))
   expect_true(all(vapply(res$model, function(v) v$alpha == 0.5,
@@ -712,4 +713,38 @@ test_that("bounded Ridge works with the supported CVXR stack", {
               bounds=list(c(0, .1), c(0, Inf), c(0, Inf), c(0, Inf)), alpha=1)
   expect_identical(m$model$status$final, "optimal")
   expect_equal(as.numeric(m$x), c(.1, .9, .9, 1.1), tolerance=1e-8)
+})
+
+# 3.0.1: r > 1 in the reduced model, units in the reduced model, M as an array
+test_that("the reduced model rejects r > 1 with more than one block", {
+  M4 <- diag(16)[c(1, 6, 11, 16), ]
+  kw <- list(b_row=rep(1, 4), b_col=rep(1, 4), M=M4, b_val=rep(1, 4),
+             bounds=c(0, NA))
+  expect_error(do.call(tmpinv, c(kw, list(r=2L, reduced=c(3, 3)))),
+               "r > 1", class="tmpinvError")
+  expect_equal(do.call(tmpinv, c(kw, list(r=1L, reduced=c(3, 3))))$x,
+               diag(4), tolerance=1e-6)
+  expect_equal(do.call(tmpinv, c(kw, list(r=2L)))$x, diag(4),
+               tolerance=1e-8)
+})
+
+test_that("the reduced model does not depend on the units", {
+  T4  <- matrix(c(7, 1, 4, 0, 1, 8, 2, 4, 0, 2, 9, 3, 3, 5, 1, 6), 4L,
+                byrow=TRUE)
+  M4  <- diag(16)[c(1, 6, 11, 16), ]
+  ref <- NULL
+  for (s in c(1, 1e-4, 1e-9, 1e6)) {
+    res <- tmpinv(b_row=rowSums(T4) * s, b_col=colSums(T4) * s, M=M4,
+                  b_val=diag(T4) * s, bounds=c(0, NA), reduced=c(3, 3))
+    expect_true(all(is.finite(res$x)))
+    if (is.null(ref)) ref <- res
+    expect_identical(res$sweeps, ref$sweeps)
+    expect_equal(res$x / s, ref$x, tolerance=1e-6)
+  }
+})
+
+test_that("M must be a matrix", {
+  expect_error(tmpinv(b_row=c(1, 2), b_col=c(1, 2), M=array(0, c(1, 2, 2)),
+                      b_val=1), "M must be a numeric matrix",
+               class="tmpinvError")
 })

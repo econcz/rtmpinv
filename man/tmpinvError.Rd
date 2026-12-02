@@ -21,30 +21,110 @@ target issue ordinary warnings (the counterpart of Python's
 in the \code{status} element of the fitted CLSP object(s).
 }
 \section{Messages and warnings}{
-\tabular{ll}{
-   Message \tab Cause and remedy \cr
-   \emph{tmpinvError}: i must be a positive whole number. / j must be a positive whole number. \tab \code{i} or \code{j} is fractional (e.g. 1.9), <= 0, \code{NA}, infinite, non-numeric or not a single value; it is no longer truncated. \cr
-   \emph{tmpinvError}: Both b_row and b_col must be provided. / Minimum length for b_row and b_col is 2. / b_row and b_col must not contain inf or NaN. \tab Missing, too short or non-finite totals (\code{NA} included). \cr
-   \emph{tmpinvError}: b_row must be real, not complex. / b_row must be a numeric vector. / S must be a numeric matrix. / S must be data, not an unevaluated expression. \tab Complex, ragged or non-numeric data (e.g. a function or an environment as \code{S} or \code{reduced}, or a list of totals that are not single numbers), an unevaluated expression (e.g. \code{S = quote(x)}), which is not run as code, or a class whose \code{as.double()} method fails (its own error was signaled before; likewise "b_val must be a numeric vector." and "M must be a numeric matrix."). \cr
-   \emph{tmpinvError}: b_row must be numeric, not a factor. (likewise \code{b_col}, \code{b_val}, \code{S}, \code{M}) \tab A factor, also in a list or a data frame, which would become its level codes (\code{factor(c("red", "blue"))} gave the row totals 2, 1). \cr
-   \emph{tmpinvError}: b_row must be numeric, not a date or time (convert it to numbers explicitly). (likewise \code{b_col}, \code{b_val}, \code{S}, \code{M}) \tab A \code{Date}, \code{POSIXct}, \code{POSIXlt} or \code{difftime}, also in a list, which would become its days or seconds since 1970 (or a count in the units of a \code{difftime}). \cr
-   \emph{tmpinvError}: b_row must be a vector (or a matrix of one row or column), got shape (...). (likewise \code{b_col}) \tab Totals of more than one dimension: \code{array(0, c(2, 2, 2))} was read as 8 row totals. A vector or a one-column (one-row) matrix is accepted. \cr
-   \emph{tmpinvError}: i and j are too large: the table would have more than 2147483647 cells. \tab The m*p columns of the model do not fit in an R matrix (e.g. \code{i = 1e300}, which signaled an invalid \code{length.out}); a smaller table can still exceed the memory (see Limitations). \cr
-   \emph{tmpinvError}: Bounds length ... does not match number of variables .... / bounds must be NULL, a (low, high) pair, or a sequence of (low, high) pairs. / bounds must satisfy low <= high. \tab Malformed \code{bounds}: the number of pairs must be 1 or m*p, each pair must have 2 numeric (or \code{NA}/\code{NULL}) sides, low = \code{Inf} and high = \code{-Inf} are invalid. \cr
-   \emph{tmpinvError}: zero_diagonal must be TRUE, FALSE or "exact". / zero_diagonal = "exact" requires bounds that admit 0 on the diagonal. \tab Invalid \code{zero_diagonal} (also a data frame, which signaled a coercion error), or bounds of a diagonal cell that exclude 0. \cr
-   \emph{simpleError}: argument 1 matches multiple formal arguments \tab An abbreviated argument name that matches several arguments, e.g. \code{tmpinv(b = ...)} for \code{b_row}, \code{b_col} and \code{b_val}. R matches the names before \code{tmpinv()} runs, so this error is R's own, not a \code{tmpinvError}; use the full names. \cr
-   \emph{tmpinvError}: S must have ... rows. / S must be a zero-padded subset of +-I. \tab \code{S} must have one row per total (\code{length(b_row)} + \code{length(b_col)}) and entries in (0, +-1), at most one nonzero per row and column. An \code{S} without columns (e.g. \code{matrix(numeric(), 4, 0)}, which warned in \code{max()}) is \code{S = NULL}. \cr
-   \emph{tmpinvError}: Both M and b_val must be defined. / M must have exactly ... columns. / b_val must not contain inf or NaN. / M and b_val must have the same number of rows: ... vs .... \tab Inconsistent known values. \cr
-   \emph{tmpinvError}: reduced must be a pair of whole numbers (rows, columns), each >= 3. / Each reduced block must be at least (3, 3) .... / Grouped totals (i, j > 1) are not supported in the reduced model. / M must consist of rows of the identity matrix in the reduced model. / sweep_limit must be a positive whole number. \tab Unsupported reduced-model inputs. \code{reduced} and \code{sweep_limit} were converted with \code{as.integer()}, which truncated \code{c(3.9, 3)} and 1.9 and converted complex values, strings, dates and \code{TRUE}, while a function as \code{sweep_limit} signaled "cannot coerce type 'closure'". \code{sweep_limit} is checked in the reduced model only (it is ignored in the full model); values above \code{.Machine$integer.max} are used as \code{.Machine$integer.max}. \cr
-   \emph{tmpinvError}: symmetric = TRUE requires a square matrix (m == p). \tab \code{symmetric = TRUE} for a non-square table. \cr
-   \emph{tmpinvError}: Reduced model: please supply the block index using i=#. / i must be in 1..n for reduced model. \tab \code{summary()} of a reduced model without or with an invalid block index (not a single whole number in range, e.g. \code{TRUE}, \code{"1"}, \code{list(1)} or a function). \cr
-   \emph{clspError}: alpha must be a single value in [0, 1] .... \tab A vector or list of alpha, or an invalid alpha. \cr
-   \emph{clspError}: solver must be NULL or the name of a CVXR solver (a string). / tolerance must be a finite positive number. \tab A \code{solver} that is not one string (\code{c("OSQP", "CLARABEL")} signaled "the condition has length > 1"), or an invalid \code{tolerance}, also in the reduced model (\code{tolerance = "a"} warned in \code{as.numeric()} there); \code{tolerance = NULL} is the default (it gave an \code{NA} replacement mask, and \code{print()} signaled "missing value where TRUE/FALSE needed"). \cr
-   Warning: User-provided S is ignored in the reduced model. \tab \code{S} together with \code{reduced}. \cr
-   Warning: Reduced model: the block sweeps did not converge in ... sweeps (...); increase sweep_limit. \tab The last table is returned; it may not reproduce the totals. Increase \code{sweep_limit} or use larger blocks. \cr
-   Warning: Bounded least-squares active set did not converge (...); using CVXR BVLS \tab The result is a verified bounded least-squares solution (\code{status$step1} = \emph{"bvls fallback"}); usually nothing to do. \cr
-   Warning: Bounded least-squares active set did not converge (...); the last feasible estimate is kept \tab Not a verified least-squares solution: the cells of this (block) model are set to \code{replace_value}. Try \code{scale = TRUE}, a larger \code{iteration_limit} or a larger \code{rcond}. \cr
-   Warning: Step 2 failed (...); falling back to zhat \tab The Step 1 estimate (a bounded least-squares solution) is returned; try \code{scale = TRUE} or another solver (\code{solver = "CLARABEL"}). \cr
+
+Each item gives the condition class and the message, then its cause and
+remedy.
+\itemize{
+\item \strong{\emph{tmpinvError}: i must be a positive whole number. / j must be
+a positive whole number.} \code{i} or \code{j} is fractional (e.g. 1.9), <= 0,
+\code{NA}, infinite, non-numeric or not a single value; it is no longer
+truncated.
+\item \strong{\emph{tmpinvError}: Both b_row and b_col must be provided. /
+Minimum length for b_row and b_col is 2. / b_row and b_col must not contain
+inf or NaN.} Missing, too short or non-finite totals (\code{NA} included).
+\item \strong{\emph{tmpinvError}: b_row must be real, not complex. / b_row must
+be a numeric vector. / S must be a numeric matrix. / S must be data, not an
+unevaluated expression.} Complex, ragged or non-numeric data (e.g. a
+function or an environment as \code{S} or \code{reduced}, or a list of totals
+that are not single numbers), or an unevaluated expression (e.g.
+\code{S = quote(x)}), which is not run as code. Also a class whose
+\code{as.double()} method fails (its own error was signaled before; likewise
+"b_val must be a numeric vector." and "M must be a numeric matrix.").
+\item \strong{\emph{tmpinvError}: b_row must be numeric, not a factor.}
+(likewise \code{b_col}, \code{b_val}, \code{S}, \code{M}) A factor, also in a
+list or a data frame, which would become its level codes
+(\code{factor(c("red", "blue"))} gave the row totals 2, 1).
+\item \strong{\emph{tmpinvError}: b_row must be numeric, not a date or time
+(convert it to numbers explicitly).} (likewise \code{b_col}, \code{b_val},
+\code{S}, \code{M}) A \code{Date}, \code{POSIXct}, \code{POSIXlt} or
+\code{difftime}, also in a list, which would become its days or seconds since
+1970 (or a count in the units of a \code{difftime}).
+\item \strong{\emph{tmpinvError}: b_row must be a vector (or a matrix of one row
+or column), got shape (...).} (likewise \code{b_col}) Totals of more than one
+dimension: \code{array(0, c(2, 2, 2))} was read as 8 row totals. A vector or a
+one-column (one-row) matrix is accepted.
+\item \strong{\emph{tmpinvError}: i and j are too large: the table would have
+more than 2147483647 cells.} The m*p columns of the model do not fit in an
+R matrix (e.g. \code{i = 1e300}, which signaled an invalid \code{length.out}); a
+smaller table can still exceed the memory (see Limitations).
+\item \strong{\emph{tmpinvError}: Bounds length ... does not match number of
+variables .... / bounds must be NULL, a (low, high) pair, or a sequence of
+(low, high) pairs. / bounds must satisfy low <= high.} Malformed \code{bounds}:
+the number of pairs must be 1 or m*p, each pair must have 2 numeric (or
+\code{NA}/\code{NULL}) sides, and low = \code{Inf} and high = \code{-Inf} are
+invalid.
+\item \strong{\emph{tmpinvError}: zero_diagonal must be TRUE, FALSE or "exact".
+/ zero_diagonal = "exact" requires bounds that admit 0 on the diagonal.}
+Invalid \code{zero_diagonal} (also a data frame, which signaled a coercion
+error), or bounds of a diagonal cell that exclude 0.
+\item \strong{\emph{simpleError}: argument 1 matches multiple formal arguments.}
+An abbreviated argument name that matches several arguments, e.g.
+\code{tmpinv(b = ...)} for \code{b_row}, \code{b_col} and \code{b_val}. R
+matches the names before \code{tmpinv()} runs, so this error is R's own, not a
+\code{tmpinvError}; use the full names.
+\item \strong{\emph{tmpinvError}: S must have ... rows. / S must be a
+zero-padded subset of +-I.} \code{S} must have one row per total
+(\code{length(b_row)} + \code{length(b_col)}) and entries in (0, +-1), at most
+one nonzero per row and column. An \code{S} without columns (e.g.
+\code{matrix(numeric(), 4, 0)}, which warned in \code{max()}) is
+\code{S = NULL}.
+\item \strong{\emph{tmpinvError}: Both M and b_val must be defined. / M must
+have exactly ... columns. / b_val must not contain inf or NaN. / M and
+b_val must have the same number of rows: ... vs ....} Inconsistent known
+values.
+\item \strong{\emph{tmpinvError}: reduced must be a pair of whole numbers (rows,
+columns), each >= 3. / Each reduced block must be at least (3, 3) .... /
+Grouped totals (i, j > 1) are not supported in the reduced model. / r > 1
+(the residual-sign refinement) is not supported in the reduced model with
+more than one block; .... / M must consist of rows of the identity matrix
+in the reduced model. / sweep_limit must be a positive whole number.}
+Unsupported reduced-model inputs. \code{reduced} and \code{sweep_limit} were
+converted with \code{as.integer()}, which truncated \code{c(3.9, 3)} and 1.9 and
+converted complex values, strings, dates and \code{TRUE}, while a function as
+\code{sweep_limit} signaled "cannot coerce type 'closure'". \code{sweep_limit}
+is checked in the reduced model only (it is ignored in the full model);
+values above \code{.Machine$integer.max} are used as
+\code{.Machine$integer.max}.
+\item \strong{\emph{tmpinvError}: symmetric = TRUE requires a square matrix (m
+== p).} \code{symmetric = TRUE} for a non-square table.
+\item \strong{\emph{tmpinvError}: Reduced model: please supply the block index
+using i=#. / i must be in 1..n for reduced model.} \code{summary()} of a
+reduced model without or with an invalid block index (not a single whole
+number in range, e.g. \code{TRUE}, \code{"1"}, \code{list(1)} or a function).
+\item \strong{\emph{clspError}: alpha must be a single value in [0, 1] ....}
+A vector or list of alpha, or an invalid alpha.
+\item \strong{\emph{clspError}: solver must be NULL or the name of a CVXR solver
+(a string). / tolerance must be a finite positive number.} A \code{solver} that
+is not one string (\code{c("OSQP", "CLARABEL")} signaled "the condition has
+length > 1"), or an invalid \code{tolerance}, also in the reduced model
+(\code{tolerance = "a"} warned in \code{as.numeric()} there).
+\code{tolerance = NULL} is the default (it gave an \code{NA} replacement mask,
+and \code{print()} signaled "missing value where TRUE/FALSE needed").
+\item \strong{Warning: User-provided S is ignored in the reduced model.}
+\code{S} together with \code{reduced}.
+\item \strong{Warning: Reduced model: the block sweeps did not converge in ...
+sweeps (...); increase sweep_limit.} The last table is returned; it may
+not reproduce the totals. Increase \code{sweep_limit} or use larger blocks.
+\item \strong{Warning: Bounded least-squares active set did not converge (...);
+using CVXR BVLS.} The result is a verified bounded least-squares solution
+(\code{status$step1} = \emph{"bvls fallback"}); usually nothing to do.
+\item \strong{Warning: Bounded least-squares active set did not converge (...);
+the last feasible estimate is kept.} Not a verified least-squares
+solution: the cells of this (block) model are set to \code{replace_value}. Try
+\code{scale = TRUE}, a larger \code{iteration_limit} or a larger \code{rcond}.
+\item \strong{Warning: Step 2 failed (...); falling back to zhat.} The Step 1
+estimate (a bounded least-squares solution) is returned; try \code{scale = TRUE}
+or another solver (\code{solver = "CLARABEL"}).
 }
 }
 

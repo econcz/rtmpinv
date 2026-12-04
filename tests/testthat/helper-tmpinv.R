@@ -1,6 +1,6 @@
 # Ancillary functions of the test suite (independent references computed
 # with base R and rclsp's clsp() only, ported from tests/test_tmpinv.py of
-# pytmpinv 5.0.0)
+# pytmpinv 5.1.0)
 TOL     <- 1e-8                                        # numerical tolerance
 X_AP    <- matrix(c(.50, .25,  .25,                    # known AP case
                     .25, 4.75, 5.0,
@@ -101,4 +101,32 @@ BVLS <- get(".bvls", envir=asNamespace("rclsp"))       # the original .bvls()
     if (fail()) out$status <- "not converged: test"
     out
   }
+}
+
+.rclose <- function(a, b, rtol)                        # relative, per entry
+  isTRUE(all(abs(as.numeric(a) - as.numeric(b)) <= rtol * abs(as.numeric(b))))
+
+.reduced <- function(...) {
+  # tmpinv(...) and the messages of its "Reduced model" warnings (the other
+  # warnings are muffled)
+  w   <- character(0L)
+  res <- withCallingHandlers(tmpinv(...), warning=function(v) {
+    if (startsWith(conditionMessage(v), "Reduced model"))
+      w <<- c(w, conditionMessage(v))
+    invokeRestart("muffleWarning")
+  })
+  list(res=res, w=w)
+}
+
+M4 <- diag(16)[c(1, 6, 11, 16), ]                      # the 4 x 4 diagonal
+D8 <- diag(c(1e8, 1, 1, 1))                            # mixed scales
+
+.d8 <- function(u=1, ...) {
+  # .reduced() of diag(1e8, 1, 1, 1) in units of u, every diagonal cell
+  # known, x >= 0 and reduced = c(3, 3) (the arguments in ... replace them)
+  X <- D8 * u
+  do.call(.reduced, utils::modifyList(list(b_row=rowSums(X),
+                                           b_col=colSums(X), M=M4,
+                                           b_val=diag(X), bounds=c(0, NA),
+                                           reduced=c(3, 3)), list(...)))
 }

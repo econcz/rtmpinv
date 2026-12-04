@@ -59,10 +59,12 @@ R matrix (e.g. \code{i = 1e300}, which signaled an invalid \code{length.out}); a
 smaller table can still exceed the memory (see Limitations).
 \item \strong{\emph{tmpinvError}: Bounds length ... does not match number of
 variables .... / bounds must be NULL, a (low, high) pair, or a sequence of
-(low, high) pairs. / bounds must satisfy low <= high.} Malformed \code{bounds}:
-the number of pairs must be 1 or m*p, each pair must have 2 numeric (or
-\code{NA}/\code{NULL}) sides, and low = \code{Inf} and high = \code{-Inf} are
-invalid.
+(low, high) pairs. / bounds must satisfy low <= high. / bounds must be
+real, not complex.} Malformed \code{bounds}: the number of pairs must be 1 or
+m*p, each pair must have 2 numeric (or \code{NA}/\code{NULL}) sides, and low =
+\code{Inf} and high = \code{-Inf} are invalid. A complex side (also in a list or a
+data frame) signaled one of the other messages, e.g. a length mismatch
+for \code{list(0, 2+7i)}.
 \item \strong{\emph{tmpinvError}: zero_diagonal must be TRUE, FALSE or "exact".
 / zero_diagonal = "exact" requires bounds that admit 0 on the diagonal.}
 Invalid \code{zero_diagonal} (also a data frame, which signaled a coercion
@@ -113,8 +115,15 @@ and \code{print()} signaled "missing value where TRUE/FALSE needed").
 \item \strong{Warning: User-provided S is ignored in the reduced model.}
 \code{S} together with \code{reduced}.
 \item \strong{Warning: Reduced model: the block sweeps did not converge in ...
-sweeps (...); increase sweep_limit.} The last table is returned; it may
+sweeps (largest change of a cell ... times its tolerance...); increase
+sweep_limit.} The last table is returned (\code{converged} \code{FALSE}); it may
 not reproduce the totals. Increase \code{sweep_limit} or use larger blocks.
+\item \strong{Warning: Reduced model: after ... sweeps, a total or known value of
+the table is unmet by ... times its tolerance, although the row and
+column totals agree (...); compare with the full model.} Known values
+or bounds that conflict with the totals, or sweeps that stopped far from
+the fit (\code{check}). Compare with the full model (\code{reduced = NULL}), whose
+least-squares fit shows whether the data conflict.
 \item \strong{Warning: Bounded least-squares active set did not converge (...);
 using CVXR BVLS.} The result is a verified bounded least-squares solution
 (\code{status$step1} = \emph{"bvls fallback"}); usually nothing to do.

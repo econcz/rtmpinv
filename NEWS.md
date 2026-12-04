@@ -1,3 +1,68 @@
+# rtmpinv 3.1.0
+
+Version 3.1.0 implements the changes of pytmpinv 5.1.0 (the per-cell
+stopping rule of the reduced model) and requires rclsp 3.1.0 (as pyclsp
+5.1.0).
+
+## Added
+* Reduced model: the result elements `converged`, `TRUE` if the sweeps met
+  their stopping rule within `sweep_limit`, every block fit of the last
+  sweep converged and no cell was replaced, and `check`, a list with
+  `change` (the stopping criterion of the last sweep) and `residual` (the
+  largest residual of a total or known value of `x`), each in units of its
+  tolerance; `NULL` in the full model.
+
+## Changed
+* Requires rclsp ≥ 3.1.0 (componentwise tolerances, connected blocks,
+  range-safe norms; see its NEWS).
+* Reduced model: the warning at `sweep_limit` reports the largest change of
+  a cell in units of its tolerance (and times q/(1 − q) of a slow
+  contraction) instead of the absolute change.
+* Documentation: the Lasso table (α = 0) of README Example 4 is one of many
+  tables with the same, smallest L1 distance to the anchor (6.8889, also
+  attained by the Elastic Net and Ridge tables), and the solver returns one
+  of them; the README now says so, instead of suggesting that α = 0 selects
+  a different fit. Found in an external review (of pytmpinv).
+
+## Fixed
+* Reduced model: the sweeps stopped when the largest change of a cell was
+  below `tolerance`·max|x|, a tolerance of the largest cell, so that small
+  cells next to large ones could stop far from the fit, without a warning:
+  the 4 × 4 table diag(10⁸, 1, 1, 1) with its diagonal known, x ≥ 0 and
+  `reduced = c(3, 3)` stopped after 22 sweeps at 0, 0.22 and 0.22 on the
+  unit diagonal instead of 1, while the unit cells still moved by up to 0.5
+  per sweep (with `tolerance = 1e-12`, after 45 sweeps at 0.99995). The
+  sweeps now stop when the change of every cell is at most `tolerance` times
+  its own scale (the larger of |x_ij| and the terms |b_k| + Σ|x| of its
+  smallest row, column or known value) plus a rounding floor
+  30·eps·max(‖b‖₂, max|x|), and, while they contract steadily by a factor q
+  (0.5 ≤ q < 1), when the change times q/(1 − q), the distance it can leave
+  to the fit, is; such a contraction is extrapolated along the last sweep by
+  q/(1 − q) (clipped to the bounds, undone if the next sweep moves the table
+  more). The table above is now met to 2·10⁻⁹ after 27 sweeps (27 sweeps
+  also in units of 10⁻⁹, 10⁶ and 10¹⁶⁰ and with an upper bound of 2·10⁸,
+  as in pytmpinv 5.1.0), and README Example 5 takes 22 sweeps instead of 35
+  (known values met to 6.0·10⁻¹⁰ instead of 1.1·10⁻⁷). In pytmpinv 5.1.0,
+  on 654 reduced-model fits (random tables with mixed magnitudes, units,
+  signs, bounds, repeated known cells and inconsistent totals), the fits
+  whose totals or known values differ from those of the full model by more
+  than 100 times `tolerance` times their terms without a warning fell from
+  278 to 2 (both with `converged` `FALSE`). Found in an external review (of
+  pytmpinv).
+* Reduced model: when the sweeps stop, every total and known value of the
+  table is checked against sqrt(`tolerance`) times its terms plus 4 times
+  the tolerances of its cells; if one is unmet while the row and column
+  totals agree (their sums differ by at most the smallest tolerance of a
+  total), a warning is issued (known values or bounds that conflict with
+  the totals, or sweeps that stopped far from the fit). Totals that disagree
+  cannot be met by any table and are fitted by least squares, as in the
+  full model, without a warning.
+* A complex side of `bounds` (e.g. `c(0, 2+7i)`, also in a list or a data
+  frame) signals the `tmpinvError` "bounds must be real, not complex."
+  instead of a less specific one (`list(0, 2+7i)` signaled a length
+  mismatch). In pytmpinv, a NumPy complex scalar was made real. Found in an
+  external review (of pytmpinv).
+
 # rtmpinv 3.0.1
 
 Version 3.0.1 fixes the defects found in an external review of version 3.0.0

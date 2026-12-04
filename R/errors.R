@@ -55,10 +55,12 @@
 #'   smaller table can still exceed the memory (see Limitations).
 #' - ***tmpinvError*: Bounds length ... does not match number of
 #'   variables .... / bounds must be NULL, a (low, high) pair, or a sequence of
-#'   (low, high) pairs. / bounds must satisfy low <= high.** Malformed `bounds`:
-#'   the number of pairs must be 1 or m*p, each pair must have 2 numeric (or
-#'   `NA`/`NULL`) sides, and low = `Inf` and high = `-Inf` are
-#'   invalid.
+#'   (low, high) pairs. / bounds must satisfy low <= high. / bounds must be
+#'   real, not complex.** Malformed `bounds`: the number of pairs must be 1 or
+#'   m*p, each pair must have 2 numeric (or `NA`/`NULL`) sides, and low =
+#'   `Inf` and high = `-Inf` are invalid. A complex side (also in a list or a
+#'   data frame) signaled one of the other messages, e.g. a length mismatch
+#'   for `list(0, 2+7i)`.
 #' - ***tmpinvError*: zero_diagonal must be TRUE, FALSE or "exact".
 #'   / zero_diagonal = "exact" requires bounds that admit 0 on the diagonal.**
 #'   Invalid `zero_diagonal` (also a data frame, which signaled a coercion
@@ -109,8 +111,15 @@
 #' - **Warning: User-provided S is ignored in the reduced model.**
 #'   `S` together with `reduced`.
 #' - **Warning: Reduced model: the block sweeps did not converge in ...
-#'   sweeps (...); increase sweep_limit.** The last table is returned; it may
+#'   sweeps (largest change of a cell ... times its tolerance...); increase
+#'   sweep_limit.** The last table is returned (`converged` `FALSE`); it may
 #'   not reproduce the totals. Increase `sweep_limit` or use larger blocks.
+#' - **Warning: Reduced model: after ... sweeps, a total or known value of
+#'   the table is unmet by ... times its tolerance, although the row and
+#'   column totals agree (...); compare with the full model.** Known values
+#'   or bounds that conflict with the totals, or sweeps that stopped far from
+#'   the fit (`check`). Compare with the full model (`reduced = NULL`), whose
+#'   least-squares fit shows whether the data conflict.
 #' - **Warning: Bounded least-squares active set did not converge (...);
 #'   using CVXR BVLS.** The result is a verified bounded least-squares solution
 #'   (`status$step1` = *"bvls fallback"*); usually nothing to do.
@@ -137,4 +146,3 @@ NULL
   structure(class=c("tmpinvError", "error", "condition"),
             list(message=full, call=NULL, code=code))
 }
-# an extra line to even the total number

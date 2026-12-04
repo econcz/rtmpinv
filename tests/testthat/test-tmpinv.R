@@ -1,11 +1,11 @@
-# Regression and acceptance tests for rtmpinv 3.0.1 (37 tests), ported from
-# tests/test_tmpinv.py of pytmpinv 5.0.0 and extended by R-specific input
+# Regression and acceptance tests for rtmpinv 3.1.0 (42 tests), ported from
+# tests/test_tmpinv.py of pytmpinv 5.1.0 and extended by R-specific input
 # checks and the fixes of 3.0.1. The references are computed with base R
 # and rclsp's clsp() only (see helper-tmpinv.R).
 
 # 0. Package under test
-test_that("the package under test has version 3.0.1", {
-  expect_identical(as.character(utils::packageVersion("rtmpinv")), "3.0.1")
+test_that("the package under test has version 3.1.0", {
+  expect_identical(as.character(utils::packageVersion("rtmpinv")), "3.1.0")
   expect_identical(utils::packageVersion("rclsp")$major, 3L)
 })
 
@@ -33,6 +33,22 @@ test_that("bounds = c(0, NA) give the exact non-negative table", {
   expect_identical(which(res$model$fixed), 1L)
   expect_lt(res$model$residual, TOL)
   expect_false(any(res$replaced))
+})
+
+test_that("zero totals with x >= 0 are not replaced", {
+  # totals (0, 5.5) by row and by column, x >= 0: in pytmpinv, the noise of
+  # the truncated A_k (a gradient of 1.1e-15 at the cells of the zero
+  # totals) failed Step 1's tolerance of 0 there, and every cell was
+  # replaced by NaN; rtmpinv 3.0.1 left up to 4e-10 in the cells of the zero
+  # totals for alpha < 1; the exact table is returned
+  for (alpha in c(0, 0.35, 1)) {
+    res <- tmpinv(b_row=c(0, 5.5), b_col=c(0, 5.5), bounds=c(0, NA),
+                  alpha=alpha)
+    expect_false(any(res$replaced))
+    expect_identical(res$model$status$step1, "converged")
+    expect_true(.close(res$x, matrix(c(0, 0, 0, 5.5), 2L, byrow=TRUE),
+                       1e-12))
+  }
 })
 
 test_that("random non-negative tables reproduce their totals", {
@@ -176,8 +192,11 @@ test_that("a known diagonal cell and its soft zero row are both fitted", {
               b_val=3, zero_diagonal=TRUE)
   ref <- matrix(c(1.2, 1.1, 1.1, 0.6), 2L, byrow=TRUE)
   expect_true(.close(do.call(tmpinv, kw)$x, ref, 1e-8))
-  expect_true(.close(do.call(tmpinv, c(kw, list(reduced=c(3, 3))))$x, ref,
-                     1e-8))
+  # the totals agree, but x11 = 3 and x11 = 0 cannot both be met: the check
+  # of the reduced model warns (as in pytmpinv 5.1.0)
+  expect_warning(res <- do.call(tmpinv, c(kw, list(reduced=c(3, 3)))),
+                 "unmet")
+  expect_true(.close(res$x, ref, 1e-8))
   # repeated cells in the reduced model: rows kept, not averaged
   X   <- .table(33, 6, 5)
   set.seed(33)
@@ -185,7 +204,12 @@ test_that("a known diagonal cell and its soft zero row are both fitted", {
   kw  <- list(b_row=rowSums(X) + 0.1, b_col=colSums(X), M=diag(30)[idx, ],
               b_val=.vec(X)[idx] + 0.2 * (idx == 1L))
   rho <- do.call(.ls_residual, c(list(do.call(tmpinv, kw)$x), kw))
-  res <- do.call(tmpinv, c(kw, list(reduced=c(4, 4), sweep_limit=1000L)))
+  # some blocks have rows that differ in scale by more than 1e12 (rclsp
+  # warns, as pyclsp 5.1.0 does on this table; muffled by .reduced()); the
+  # totals disagree, so the check does not warn
+  out <- do.call(.reduced, c(kw, list(reduced=c(4, 4), sweep_limit=1000L)))
+  res <- out$res
+  expect_length(out$w, 0L)
   expect_gt(rho, 0.1)
   expect_lt(abs(do.call(.ls_residual, c(list(res$x), kw)) - rho), 1e-7)
 })
@@ -196,7 +220,10 @@ test_that("a one-block reduced model equals the full model, any r", {
   for (case in list(list(r=1L, x=c(1.5, 0.5, 0.5, 1.5)),
                     list(r=3L, x=c(7 / 6, 5 / 6, 5 / 6, 7 / 6)))) {
     full <- do.call(tmpinv, c(kw, r=case$r))
-    res  <- do.call(tmpinv, c(kw, r=case$r, list(reduced=c(3, 3))))
+    # x11 = 3 and x11 = 0: the check warns (the totals agree)
+    expect_warning(res <- do.call(tmpinv, c(kw, r=case$r,
+                                            list(reduced=c(3, 3)))),
+                   "unmet")
     expect_true(.close(.vec(full$x), case$x, 1e-8))
     expect_true(.close(.vec(res$x),  case$x, 1e-8))
     expect_lt(abs(res$model[[1]]$rho - full$model$rho), 1e-10)
@@ -489,6 +516,12 @@ test_that("bounds input forms", {
   bad(matrix(0, 9L, 3L), "pair")
   bad("x", "pair")
   bad(rep(0, 9), "pair")
+  # a complex side signaled one of the messages above (list(0, 2+7i) a
+  # length mismatch); pytmpinv: a NumPy complex scalar was made real
+  for (bounds in list(c(0, 2+7i), list(c(0, 2+7i)), list(0, 2+7i),
+                      list(list(0, 2+7i)), data.frame(lo=0, hi=2+7i),
+                      cbind(rep(0, 9), 2+7i)))
+    bad(bounds, "bounds must be real, not complex.")
   expect_error(tmpinv(b_row=1, b_col=c(1, 2)), "Minimum",
                class="tmpinvError")
   expect_error(tmpinv(b_row=c(1, 2)), "Both", class="tmpinvError")
@@ -747,4 +780,132 @@ test_that("M must be a matrix", {
   expect_error(tmpinv(b_row=c(1, 2), b_col=c(1, 2), M=array(0, c(1, 2, 2)),
                       b_val=1), "M must be a numeric matrix",
                class="tmpinvError")
+})
+
+# 3.1.0: stopping rule and check of the reduced model (external review)
+test_that("reduced model: every cell meets the stopping rule", {
+  # the sweeps stopped when max|dx| < tol * max|x| (1.49 here): after 22
+  # sweeps at 0 to 0.22 on the unit diagonal (pytmpinv: 0.398), without a
+  # warning
+  for (bounds in list(c(0, NA), c(0, 2e8))) {
+    out <- .d8(bounds=bounds)
+    res <- out$res
+    expect_true(.rclose(diag(res$x), diag(D8), 1e-6))
+    expect_length(out$w, 0L)
+    expect_true(res$converged)
+    expect_true(res$check$change <= 1 && res$check$residual <= 1)
+  }
+  for (u in c(1e-9, 1e6)) {                            # the same sweeps
+    out <- .d8(u)
+    expect_identical(out$res$sweeps, res$sweeps)
+    expect_length(out$w, 0L)
+    expect_true(out$res$converged)
+    expect_true(.rclose(diag(out$res$x), diag(D8) * u, 1e-6))
+  }
+  # totals above 1.3e154: ||b||_2 overflowed (pytmpinv), the floor was Inf,
+  # and the sweeps stopped after one sweep, converged, 25 % off
+  out <- .d8(1e160)                                    # CLSP: overflow too
+  expect_gt(out$res$sweeps, 1L)
+  expect_length(out$w, 0L)
+  expect_true(out$res$converged)
+  expect_true(.rclose(diag(out$res$x), diag(D8) * 1e160, 1e-6))
+  # the limit warning includes q/(1 - q) of a slow contraction
+  out <- .d8(sweep_limit=res$sweeps - 1L)
+  expect_false(out$res$converged)
+  expect_gt(out$res$check$change, 1)
+  expect_length(out$w, 1L)
+  expect_match(out$w, "sweep_limit", fixed=TRUE)
+  expect_match(out$w, sprintf("%.3e", out$res$check$change), fixed=TRUE)
+  expect_match(out$w, "q/(1 - q)", fixed=TRUE)
+})
+
+test_that("reduced model: a zero table and zero rows", {
+  out <- .reduced(b_row=rep(0, 4), b_col=rep(0, 4), bounds=c(0, NA),
+                  reduced=c(3, 3))
+  expect_identical(out$res$sweeps, 1L)
+  expect_true(out$res$converged)
+  expect_length(out$w, 0L)
+  expect_identical(out$res$check, list(change=0, residual=0))
+  expect_true(all(out$res$x == 0))
+  # a zero row and column (cells >= 0): each cell may keep a floor of
+  # rounding (a false warning), and a sweep from an extrapolation is not a
+  # stop (stopped with the zero row at 35 times its tolerance)
+  set.seed(5015)
+  m   <- sample(7:9, 1L)
+  p   <- sample(7:9, 1L)
+  X   <- matrix(runif(m * p, 0, 10), m, p)
+  X[1:3, 1:3] <- 0
+  X[sample(4:m, 1L), ] <- 0
+  X[, sample(4:p, 1L)] <- 0
+  idx <- sort(sample.int(m * p, round(0.1 * m * p)))
+  out <- .reduced(b_row=rowSums(X), b_col=colSums(X),
+                  M=diag(m * p)[idx, , drop=FALSE], b_val=.vec(X)[idx],
+                  bounds=c(0, NA), reduced=c(4, 4))
+  expect_length(out$w, 0L)
+  expect_true(out$res$converged)
+  expect_lte(out$res$check$residual, 1)
+  expect_lt(sum(out$res$x[rowSums(X) == 0, ]), 1e-11)
+  expect_true(.close(rowSums(out$res$x), rowSums(X), 1e-8))
+})
+
+test_that("reduced model: the check warns only if the totals agree", {
+  # totals that disagree: no warning, settled at the least-squares fit
+  # (warned with converged FALSE at the optimum of the full model)
+  set.seed(13012)
+  m   <- sample(6:9, 1L)
+  p   <- sample(6:9, 1L)
+  X   <- matrix(runif(m * p, 0, 10), m, p)
+  idx <- sort(sample.int(m * p, 8L))
+  kw  <- list(b_row=rowSums(X), b_val=.vec(X)[idx], M=diag(m * p)[idx, ],
+              b_col=colSums(X) * (1 + 1e-2 * rnorm(p)), bounds=c(0, NA))
+  out <- do.call(.reduced, c(kw, list(reduced=c(4, 4))))
+  expect_length(out$w, 0L)
+  expect_true(out$res$converged)
+  expect_gt(out$res$check$residual, 1)
+  expect_lt(abs(do.call(.ls_residual, c(list(out$res$x), kw)) -
+                do.call(.ls_residual, c(list(do.call(.tmp, kw)$x), kw))), 1e-7)
+  # a known value that conflicts with totals that agree: warned
+  out <- .reduced(b_row=rep(2, 3), b_col=rep(2, 3),
+                  M=diag(9)[1, , drop=FALSE], b_val=3, bounds=c(0, NA),
+                  reduced=c(3, 3))
+  expect_true(out$res$converged)
+  expect_length(out$w, 1L)
+  expect_match(out$w, "unmet", fixed=TRUE)
+  expect_gt(out$res$check$residual, 1)
+  # the full model has no sweeps
+  full <- tmpinv(b_row=rep(2, 3), b_col=rep(2, 3))
+  expect_null(full$converged)
+  expect_null(full$check)
+  expect_true(all(c("converged", "check") %in% names(full)))
+})
+
+test_that("reduced model: converged is FALSE after a replacement", {
+  # converged was TRUE with the cells of a block replaced by NA (its fit
+  # did not converge in the last sweep)
+  X  <- .table(71, 8, 8)
+  kw <- list(b_row=rowSums(X), b_col=colSums(X), bounds=c(0, NA),
+             reduced=c(5, 5))
+  for (rv in list(NA_real_, NULL)) {
+    env       <- new.env()
+    env$calls <- 0L
+    out <- with_mocked_bindings(
+             do.call(.reduced, c(kw, list(replace_value=rv))),
+             .bvls=.step1_fails(function() {
+               env$calls <- env$calls + 1L
+               env$calls %% 4L == 2L
+             }), .package="rclsp")
+    expect_false(any(grepl("sweep_limit", out$w, fixed=TRUE)))
+    expect_lte(out$res$check$change, 1)
+    expect_false(out$res$converged)
+    if (is.null(rv)) {                                 # kept, not replaced
+      expect_false(any(out$res$replaced))
+      expect_true(is.finite(out$res$check$residual))
+    } else {
+      expect_true(any(out$res$replaced))
+      expect_true(is.nan(out$res$check$residual))
+    }
+  }
+  res <- do.call(tmpinv, kw)
+  expect_true(res$converged)
+  expect_false(any(res$replaced))
 })

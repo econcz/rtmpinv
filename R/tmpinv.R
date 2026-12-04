@@ -31,12 +31,41 @@
 #' block and its bounds, without slacks. The details are:
 #' \itemize{
 #'   \item \emph{Start and stop.} The sweeps start from the minimum-norm
-#'     table of the totals, with the known values inserted and clipped to
-#'     the bounds. They stop when the largest change of a cell between two
-#'     sweeps is below \code{tolerance} \eqn{\cdot \max |x|}
-#'     (\code{tolerance} for a zero table), or after \code{sweep_limit}
-#'     sweeps with a warning. The threshold is relative, but the number of
-#'     sweeps can still change with the units of the table.
+#'     table of the totals, with the known values inserted (the mean of
+#'     repeated cells) and clipped to the bounds. They stop when the change
+#'     of every cell between two sweeps is at most \code{tolerance} times
+#'     its own scale, the larger of \eqn{|x_{ij}|} and the terms
+#'     \eqn{|b_k| + \sum |x|} of its smallest row, column or known value,
+#'     plus a rounding floor \eqn{30 \epsilon \max(\|b\|_2, \max |x|)}
+#'     (\eqn{b}: the totals and the known values), and, while the sweeps
+#'     contract steadily by a factor \eqn{q \ge 0.5}, when the change
+#'     times \eqn{q/(1 - q)} is; otherwise, after \code{sweep_limit}
+#'     sweeps, a warning that reports both is issued. A tolerance of the
+#'     largest cell, \code{tolerance} \eqn{\cdot \max |x|} (until version
+#'     3.0.1), stopped small cells next to large ones far from the fit.
+#'     The tolerances scale with the cells, the totals and the known
+#'     values, so that the units of the table hardly change the number of
+#'     sweeps.
+#'   \item \emph{Extrapolation.} While three sweeps contract steadily by a
+#'     factor \eqn{q} (\eqn{0.5 \le q < 1}), the table is extrapolated
+#'     along the last sweep by \eqn{q/(1 - q)} (clipped to the bounds); the
+#'     extrapolation is undone if the next sweep changes the table more
+#'     than the last one did, and the sweep from it does not stop the
+#'     sweeps.
+#'   \item \emph{Check.} When the sweeps stop, every total and known value
+#'     of the full table is compared with its tolerance,
+#'     \code{sqrt(tolerance)} times its terms (as the row check of CLSP)
+#'     plus 4 times the tolerances of the stopping rule of its cells. If
+#'     one is unmet while the row and column totals agree (their sums
+#'     differ by at most the smallest tolerance of a total), a warning is
+#'     issued: known values or bounds that conflict with the totals, or
+#'     sweeps that stopped far from the fit. Totals that disagree cannot be
+#'     met by any table; their least-squares fit, as in the full model, is
+#'     not warned about. The elements \code{converged} and \code{check} of
+#'     the result describe the returned table, after the symmetrization
+#'     (which can miss a known value whose mirror cell differs, as in the
+#'     full model; the warning concerns the table of the sweeps) and after
+#'     \code{replace_value}.
 #'   \item \emph{Limit.} If every block keeps the nonzero singular
 #'     directions needed for its least-squares update (the default cutoff
 #'     removes only numerically negligible singular values), the sweeps
@@ -65,9 +94,9 @@
 #' \code{symmetric = TRUE}, the replaced cells are mirrored. The replaced
 #' cells are marked in \code{replaced}.
 #'
-#' Version 3.0.0 of \pkg{rtmpinv} implements the methodology of version
-#' 5.0.0 of the Python package \pkg{pytmpinv} (and of \pkg{pyclsp} 5.0.0
-#' through \pkg{rclsp} 3.0.0).
+#' Version 3.1.0 of \pkg{rtmpinv} implements the methodology of version
+#' 5.1.0 of the Python package \pkg{pytmpinv} (and of \pkg{pyclsp} 5.1.0
+#' through \pkg{rclsp} 3.1.0).
 #'
 #' @param S numeric matrix with \code{length(b_row) + length(b_col)} rows,
 #'   optional.
@@ -151,8 +180,9 @@
 #'   one pair or of \eqn{m p} pairs (row-major) and a matrix with one row per
 #'   cell are also accepted. \code{NA}, \code{NaN}, \code{NULL} (inside a
 #'   list pair) and \eqn{\pm}\code{Inf} denote an unbounded side,
-#'   low = high fixes a cell, and low \eqn{\le} high is required. The bounds
-#'   are enforced exactly by CLSP (block-wise in the reduced model).
+#'   low = high fixes a cell, and low \eqn{\le} high is required (complex
+#'   values signal a \code{tmpinvError}). The bounds are enforced exactly
+#'   by CLSP (block-wise in the reduced model).
 #'
 #' @param replace_value numeric scalar or \code{NULL},
 #'   default = \code{NA_real_}.
@@ -164,7 +194,8 @@
 #' @param tolerance numeric scalar,
 #'   default = \code{sqrt(.Machine$double.eps)}.
 #'   Tolerance of CLSP, of the bound check of \code{replace_value} and of the
-#'   sweeps of the reduced model. \code{NULL} is the default.
+#'   stopping rule and the check of the sweeps of the reduced model.
+#'   \code{NULL} is the default.
 #'
 #' @param iteration_limit integer, default = \code{50}.
 #'   Maximum number of iterations of the refinement loop and of the passes of
@@ -198,9 +229,13 @@
 #'
 #' @param sweep_limit integer, default = \code{100}.
 #'   Maximum number of block sweeps in the reduced model (ignored in the full
-#'   model). If the sweeps do not converge within it, a warning is issued and
-#'   the last table is returned. In the reduced model, it must be a positive
-#'   whole number (otherwise a \code{tmpinvError}); values above
+#'   model). The sweeps stop when the change of every cell is at most
+#'   \code{tolerance} times its own scale plus a rounding floor (times
+#'   \eqn{q/(1 - q)} while they contract slowly by a factor \eqn{q}; see
+#'   Details). If this is not reached within \code{sweep_limit} sweeps, a
+#'   warning is issued and the last table is returned (\code{converged}
+#'   \code{FALSE}). In the reduced model, it must be a positive whole number
+#'   (otherwise a \code{tmpinvError}); values above
 #'   \code{.Machine$integer.max} are used as \code{.Machine$integer.max}.
 #'
 #' @param ... Additional arguments passed to \code{\link[rclsp]{clsp}} (of
@@ -225,6 +260,19 @@
 #'     to \code{replace_value} (all \code{FALSE} if none).}
 #'   \item{\code{sweeps}}{Number of block sweeps in the reduced model
 #'     (\code{NULL} in the full model).}
+#'   \item{\code{converged}}{Reduced model: \code{TRUE} if the sweeps
+#'     settled (their stopping rule was met within \code{sweep_limit}
+#'     sweeps), every block fit of the last sweep converged and no cell was
+#'     replaced (\code{replaced}); \code{NULL} in the full model. The totals
+#'     and known values are not part of it (see \code{check}): an
+#'     inconsistent table also converges.}
+#'   \item{\code{check}}{Reduced model: a list with \code{change}, the
+#'     stopping criterion of the last sweep (the largest change of a cell
+#'     in units of its tolerance, times \eqn{q/(1 - q)} of a slow
+#'     contraction; \eqn{\le 1}: settled), and \code{residual}, the largest
+#'     residual of a total or known value of \code{x} in units of its
+#'     tolerance (\eqn{\le 1}: met; \code{NaN} if a cell was replaced);
+#'     \code{NULL} in the full model.}
 #'   \item{\code{call}}{The matched call.}
 #' }
 #' A condition of class \code{"tmpinvError"} (see \code{\link{tmpinvError}})
@@ -245,18 +293,20 @@
 #'   not necessarily the minimum-norm (Step 2) solution of the full model, so
 #'   that the estimate differs from the full-model estimate when the
 #'   least-squares solution is not unique. The convergence is linear and can be
-#'   slow (several dozen sweeps of one CLSP fit per block); a sweep limit
-#'   reached issues a warning. `M` must select cells, `r` > 1 (with more
-#'   than one block), `S` and grouped totals are not supported, and
-#'   `result$model` holds the block fits of the last sweep only.
+#'   slow (several dozen sweeps of one CLSP fit per block): the stopping rule
+#'   allows for a slow contraction, the extrapolation shortens it, a sweep
+#'   limit reached issues a warning, and a total or known value left unmet
+#'   although the totals agree issues another (`check`). `M` must select
+#'   cells, `r` > 1 (with more than one block), `S` and grouped totals are not
+#'   supported, and `result$model` holds the block fits of the last sweep only.
 #' - **Blockwise rank cutoffs.** A cutoff `rcond` is applied to the
 #'   singular values of each block, not of the full design, so that the sweeps
 #'   then fit another objective than the full model with the same cutoff, and
 #'   the result depends on the partition.
-#' - **Units.** The stopping threshold of the sweeps, `tolerance` *
-#'   max |x|, scales with the magnitude of the table, but the number of sweeps
-#'   can still change with its units. For 0 < alpha < 1, the Elastic Net
-#'   estimate of Step 2 depends on the units (in the full model as well).
+#' - **Units.** The tolerances of the sweeps scale with the cells, the
+#'   totals and the known values, so that the units of the table hardly change
+#'   the number of sweeps. For 0 < alpha < 1, the Elastic Net estimate of Step
+#'   2 depends on the units (in the full model as well).
 #' - **Symmetrization after the fit.** `symmetric = TRUE` averages
 #'   the estimate with its transpose after the fit: asymmetric bounds can then
 #'   be violated (the cells are set to `replace_value`), and known cells are
@@ -636,6 +686,12 @@ tmpinv <- function(S=NULL, M=NULL, b_row=NULL, b_col=NULL, b_val=NULL,
     result$x[replaced] <- as.numeric(replace_value)
   }
   result$replaced <- replaced
+  # a replaced cell is not a settled one (converged = TRUE with 9 cells of
+  # NA, as a block fit of the last sweep did not converge)
+  if (!isTRUE(result$full) && any(replaced)) {
+    result$converged      <- FALSE
+    result$check$residual <- NaN
+  }
   result$call     <- call
 
   result
@@ -788,7 +844,7 @@ summary.tmpinv <- function(object, i=NULL, ...) {
     result       <- list(full=TRUE, model=NULL,
                          x=matrix(NA_real_, nrow=m, ncol=p),
                          replaced=matrix(FALSE, nrow=m, ncol=p),
-                         sweeps=NULL)
+                         sweeps=NULL, converged=NULL, check=NULL)
     result$model <- fit(b=c(b_row, b_col, b_val), S=S, M=M, m=m, p=p,
                         i=i, j=j, zero_diagonal=isTRUE(zero_diagonal),
                         bounds=bounds,
@@ -834,7 +890,7 @@ summary.tmpinv <- function(object, i=NULL, ...) {
     result      <- list(full=FALSE, model=list(),
                         x=matrix(NA_real_, nrow=m, ncol=p),
                         replaced=matrix(FALSE, nrow=m, ncol=p),
-                        sweeps=NULL)
+                        sweeps=NULL, converged=NULL, check=NULL)
     m_subset    <- reduced[1L] - 1L
     p_subset    <- reduced[2L] - 1L
     # an invalid value is left to CLSP (clspError), not as.numeric("a")
@@ -871,6 +927,9 @@ summary.tmpinv <- function(object, i=NULL, ...) {
                      nrow=m, ncol=p, byrow=TRUE)
     r_obs  <- (cells - 1L) %/% p + 1L
     c_obs  <- (cells - 1L) %%  p + 1L
+    # (f_b) Size of the totals and known values, for the rounding floor of
+    # the stopping rule and of the check
+    f_b    <- .norm(c(b_row, b_col, vals))
 
     if (!is.null(S) && length(S) > 0L)
       warning("User-provided S is ignored in the reduced model.",
@@ -899,7 +958,12 @@ summary.tmpinv <- function(object, i=NULL, ...) {
             p_start, min(p_start + p_subset - 1L, p))
 
     # (x) Block-coordinate (Gauss-Seidel) sweeps on the full problem
-    converged <- FALSE
+    steps <- list()                                    # changes since a jump
+    keep  <- NULL                                      # (x, change) before
+    q_s   <- c(NaN, 0)                                 # last steady q, sweep
+    wait  <- 0L                                        # no jump before it
+    done  <- FALSE                                     # the rule was met
+    f_q   <- 1                                         # q/(1 - q), at least 1
     for (n_sweep in seq_len(sweep_limit)) {
       x_prev       <- x
       result$model <- list()
@@ -930,22 +994,95 @@ summary.tmpinv <- function(object, i=NULL, ...) {
         x[rs, cs]               <- tmp$x
         result$replaced[rs, cs] <- failed(tmp)
       }
-      change <- max(abs(x - x_prev))
-      # relative to the table (1 if it is 0): with max(1, max|x|), a table
-      # in units of 1e-9 stopped after one sweep
-      x_max  <- max(abs(x))
-      if (change < tol * (if (x_max > 0) x_max else 1)) {
-        converged <- TRUE
+      # every cell within tol of its own scale (normwise, tol * max|x|
+      # stopped a 4 x 4 table with a cell of 1e8 and a known unit diagonal
+      # after 22 sweeps at 0 to 0.22 on the diagonal, while the unit cells
+      # still moved by 0.5 per sweep), in units of its tolerance (<= 1:
+      # settled); an all-zero table stops at once
+      t_x    <- tol * .scale(x, b_row, b_col, cells, vals)
+      fl_x   <- .floor(x, f_b)
+      change <- .ratio(abs(x - x_prev), t_x, fl_x)
+      # a pending extrapolation (below) is kept if the sweep from it changed
+      # the table less than the sweep before it; otherwise the table before
+      # it is restored (early sweeps are not yet in their asymptotic
+      # contraction) and no extrapolation follows for 10 sweeps; a kept one
+      # does not end the sweeps (a sweep from it can barely move a cell that
+      # the next sweep moves 60 times as much: a zero row stopped at 35
+      # times its tolerance)
+      jumped <- !is.null(keep)
+      if (jumped) {
+        if (isTRUE(change > keep$change)) {
+          x      <- keep$x
+          change <- keep$change
+          steps  <- list()
+          keep   <- NULL
+          wait   <- n_sweep + 10L
+          next
+        }
+        keep  <- NULL
+        steps <- list()
+      }
+      # (q) A steady contraction of the last three sweeps: with q close to
+      # 1, a change within tolerance can leave an error of
+      # change * q/(1 - q) (on a table of 1e9 next to small cells, q = 0.97
+      # stopped 20 times the tolerance away from the fit), so that the rule
+      # asks for that estimate; the last steady q counts for 10 sweeps (the
+      # ratios of a slow contraction fluctuate, and an extrapolation
+      # restarts the steps)
+      steps  <- c(steps, list(x - x_prev))
+      steps  <- steps[max(1L, length(steps) - 2L):length(steps)]
+      q      <- .contraction(steps, t_x + fl_x)
+      if (!is.na(q)) q_s <- c(q, n_sweep)
+      q_e    <- if (n_sweep - q_s[2L] < 10) q_s[1L] else NaN
+      f_q    <- if (!is.na(q_e)) max(1, q_e / (1 - q_e)) else 1
+      if (isTRUE(change * f_q <= 1) && !jumped) {
+        done <- TRUE
         break
       }
+      # (x) Extrapolation of the steady contraction: the error decays as q^k
+      # along the last step, and x + q/(1 - q) * (x - x_prev), clipped to
+      # the bounds, skips its tail; the next sweep starts from it, and the
+      # one after it decides convergence
+      if (!is.na(q) && n_sweep >= wait && n_sweep + 1 < sweep_limit) {
+        keep <- list(x=x, change=change)
+        x    <- pmin(pmax(x + q / (1 - q) * steps[[length(steps)]], x_lb),
+                     x_ub)
+      }
     }
-    if (!converged)
+    if (!done) {
+      # with the factor of a slow contraction (a change of 0.27 times its
+      # tolerance alone read as settled)
+      slow <- if (f_q > 1)
+                sprintf("; times q/(1 - q) = %.3g of a slow contraction, %.3e",
+                        f_q, change * f_q)
+              else ""
       warning(sprintf(paste0("Reduced model: the block sweeps did not ",
-                             "converge in %d sweeps (max change %.3e); ",
-                             "increase sweep_limit."), n_sweep, change),
+                             "converge in %d sweeps (largest change of a ",
+                             "cell %.3e times its tolerance%s); increase ",
+                             "sweep_limit."), n_sweep, change, slow),
               call.=FALSE)
-    result$x      <- x
-    result$sweeps <- n_sweep
+    }
+    # (check) Every total and known value of the full table; a settled sweep
+    # can still be far from the fit if the sweeps contract slowly or if
+    # known values or bounds conflict with the totals. Totals that disagree
+    # cannot be met by any table (their least-squares fit misses them, as
+    # in the full model), so that they are only reported in result$check
+    chk <- .check(x, b_row, b_col, cells, vals, tol, f_b)
+    if (done && chk$agree && isTRUE(chk$residual > 1))
+      warning(sprintf(paste0("Reduced model: after %d sweeps, a total or ",
+                             "known value of the table is unmet by %.3e ",
+                             "times its tolerance, although the row and ",
+                             "column totals agree (known values or bounds ",
+                             "that conflict with the totals, or sweeps that ",
+                             "stopped far from the fit); compare with the ",
+                             "full model."), n_sweep, chk$residual),
+              call.=FALSE)
+    result$x         <- x
+    result$sweeps    <- n_sweep
+    # the sweeps settled and every block fit of the last sweep converged
+    # (tmpinv() also sets FALSE if it replaces a cell)
+    result$converged <- done && !any(result$replaced)
+    result$check     <- list(change=change * f_q, residual=chk$residual)
   }
 
   # (x) Symmetrize the table after the fit
@@ -954,6 +1091,12 @@ summary.tmpinv <- function(object, i=NULL, ...) {
       stop(.error(paste0("symmetric = TRUE requires a square matrix ",
                          "(m == p).")))
     result$x <- 0.5 * (result$x + t(result$x))
+    # the residual of the returned table (the warning above concerns the
+    # sweeps: the symmetrization can miss a known value whose mirror cell
+    # differs, as in the full model)
+    if (!result$full)
+      result$check$residual <- .check(result$x, b_row, b_col, cells, vals,
+                                      tol, f_b)$residual
   }
 
   class(result) <- "tmpinv"
@@ -981,6 +1124,12 @@ summary.tmpinv <- function(object, i=NULL, ...) {
   # cells, with -Inf/Inf for an unbounded side (NULL, NA, NaN or +-Inf)
   msg  <- paste0("bounds must be NULL, a (low, high) pair, or a sequence ",
                  "of (low, high) pairs.")
+  # a complex side, also in a list or a data frame, signaled one of the
+  # messages above or below (e.g. list(0, 2+7i) a length mismatch)
+  cplx <- function(v) is.complex(v) ||
+                      (is.list(v) && any(vapply(v, cplx, logical(1L))))
+  if (cplx(bounds))
+    stop(.error("bounds must be real, not complex."))
   num  <- function(v) (is.numeric(v) || is.logical(v)) && is.null(dim(v))
   one  <- function(v) is.null(v) || (num(v) && length(v) == 1L)
   side <- function(v, s) if (is.null(v) || is.na(v) || v == s) s else
@@ -1013,4 +1162,105 @@ summary.tmpinv <- function(object, i=NULL, ...) {
     stop(.error("bounds must satisfy low \u2264 high."))
   dimnames(lohi) <- NULL
   lohi
+}
+.norm <- function(v) {
+  # ||v||_2, scaled by max|v| (sqrt(sum(v^2)) overflowed to Inf for entries
+  # above 1.3e154 and underflowed to 0 below 1e-154); 0 for an empty or
+  # all-zero v
+  s <- max(abs(v), 0)
+  if (s > 0) s * sqrt(sum((v / s)^2)) else 0
+}
+.terms <- function(x, b_row, b_col, cells, vals) {
+  # the terms |b_k| + sum |x_ij| of the row totals, the column totals and
+  # the known values (row-major cells `cells`, values `vals`) of x
+  a <- abs(x)
+  list(row=abs(b_row) + rowSums(a), col=abs(b_col) + colSums(a),
+       val=abs(vals) + t(a)[cells])
+}
+.residuals <- function(x, b_row, b_col, cells, vals) {
+  # the residuals of the row totals, the column totals and the known values
+  # of x
+  c(rowSums(x) - b_row, colSums(x) - b_col, t(x)[cells] - vals)
+}
+.scale <- function(x, b_row, b_col, cells, vals) {
+  # the scale of each cell for the stopping rule of the sweeps:
+  # max(|x_ij|, the smallest terms of its row, column and known values).
+  # A cell enters its row, its column and its known values; a change within
+  # tolerance of the smallest of them meets each of them to its own scale
+  # (a cell of 1e-3 in a row of 1 is held to 1, a cell of 1 in a row of 1
+  # next to a row of 1e8 is held to 1, not to 1e8). Cells that tend to 0
+  # keep the scale of their row or column.
+  tm <- .terms(x, b_row, b_col, cells, vals)
+  s  <- outer(tm$row, tm$col, pmin)
+  if (length(cells)) {                                 # repeated: smallest
+    o     <- order(tm$val, decreasing=TRUE)            # the smallest last
+    s_val <- rep(Inf, length(x))
+    s_val[cells[o]] <- tm$val[o]
+    s     <- pmin(s, matrix(s_val, nrow=nrow(x), ncol=ncol(x), byrow=TRUE))
+  }
+  pmax(abs(x), s)
+}
+.floor <- function(x, f_b) {
+  # the rounding floor 30 * eps * max(||b||_2, max|x|) of the sweeps. The
+  # block fits round the totals minus the other blocks and their own rows
+  # at the scale of the largest of them, and the rounding error of a cell
+  # of 1e8 reaches the small cells of its rows and columns through the next
+  # block fits; 30 * eps * f is the floor of the row check of CLSP. It
+  # scales with the units (a table in units of 1e-9 does not stop after one
+  # sweep), and is 0 for an all-zero table.
+  30 * .Machine$double.eps * max(f_b, abs(x), 0)
+}
+.ratio <- function(d, t, fl) {
+  # max d_k / (t_k + fl), the largest change or residual d in units of its
+  # tolerance t + fl (0 for none, Inf for a nonzero d with a zero tolerance)
+  tol <- t + fl
+  ok  <- !is.na(tol) & tol > 0
+  r   <- ifelse(ok, d / ifelse(ok, tol, 1),
+                ifelse(!is.na(d) & d > 0, Inf, 0))
+  max(r, 0)
+}
+.contraction <- function(steps, t) {
+  # the factor q by which the last three steps of the sweeps (a list of
+  # matrices) contract, or NaN if they do not contract steadily. Each step
+  # is measured by the root mean square of its cells in units of their
+  # tolerances t (of the last sweep, so that a cell that tends to 0 does
+  # not shrink its own unit); q is steady if 0.5 <= q < 1 and the two
+  # ratios differ by at most 0.25 * (1 - q), which bounds the error of
+  # q/(1 - q) by about a quarter.
+  if (length(steps) < 3L) return(NaN)
+  ok <- !is.na(t) & t > 0
+  c_ <- vapply(steps, function(d)
+                 sqrt(mean(ifelse(ok, d / ifelse(ok, t, 1), 0)^2)),
+               numeric(1L))
+  if (anyNA(c_) || c_[1L] <= 0 || c_[2L] <= 0) return(NaN)
+  q   <- c_[3L] / c_[2L]
+  q_1 <- c_[2L] / c_[1L]
+  if (isTRUE(0.5 <= q && q < 1 && abs(q - q_1) <= 0.25 * (1 - q))) q
+  else NaN
+}
+.check <- function(x, b_row, b_col, cells, vals, tol, f_b) {
+  # the largest residual of a total or known value of x in units of its
+  # tolerance (<= 1: met; NaN for a cell of NA or NaN) and whether the row
+  # and column totals agree. The tolerance of an equation is
+  # sqrt(tol) * (its terms), as the row check of CLSP, plus 4 times the
+  # tolerances of the stopping rule of its cells,
+  # 4 * sum (tol * s_ij + floor): a settled cell lies within about one of
+  # them of the fit, or within q/(1 - q) <= 4 of them if its own
+  # contraction q <= 0.8 is slower than the one measured (with
+  # sqrt(tol) * (terms) + floor alone, a zero row of cells >= 0, whose terms
+  # are about 0, gave a false warning on 6 of 20 consistent tables; with
+  # 1 * sum, the largest ratio on 401 settled consistent tables was 1.6).
+  # The totals agree if their sums differ by at most the smallest tolerance
+  # of a total: the least-squares fit then misses no total by more than
+  # that difference (if the bounds and known values admit a table that
+  # meets all totals but one).
+  tm    <- .terms(x, b_row, b_col, cells, vals)
+  t_x   <- 4 * (tol * .scale(x, b_row, b_col, cells, vals) + .floor(x, f_b))
+  tol_k <- c(sqrt(tol) * tm$row + rowSums(t_x),
+             sqrt(tol) * tm$col + colSums(t_x),
+             sqrt(tol) * tm$val + t(t_x)[cells])
+  e     <- abs(.residuals(x, b_row, b_col, cells, vals))
+  agree <- isTRUE(abs(sum(b_row) - sum(b_col)) <=
+                  min(tol_k[seq_len(length(b_row) + length(b_col))]))
+  list(residual=if (anyNA(e)) NaN else .ratio(e, tol_k, 0), agree=agree)
 }

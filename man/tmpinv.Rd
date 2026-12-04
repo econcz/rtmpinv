@@ -114,8 +114,9 @@ is applied to all \eqn{m p} cells (example: \code{c(0, NA)}); a list of
 one pair or of \eqn{m p} pairs (row-major) and a matrix with one row per
 cell are also accepted. \code{NA}, \code{NaN}, \code{NULL} (inside a
 list pair) and \eqn{\pm}\code{Inf} denote an unbounded side,
-low = high fixes a cell, and low \eqn{\le} high is required. The bounds
-are enforced exactly by CLSP (block-wise in the reduced model).}
+low = high fixes a cell, and low \eqn{\le} high is required (complex
+values signal a \code{tmpinvError}). The bounds are enforced exactly
+by CLSP (block-wise in the reduced model).}
 
 \item{replace_value}{numeric scalar or \code{NULL},
 default = \code{NA_real_}.
@@ -127,7 +128,8 @@ no cell is replaced.}
 \item{tolerance}{numeric scalar,
 default = \code{sqrt(.Machine$double.eps)}.
 Tolerance of CLSP, of the bound check of \code{replace_value} and of the
-sweeps of the reduced model. \code{NULL} is the default.}
+stopping rule and the check of the sweeps of the reduced model.
+\code{NULL} is the default.}
 
 \item{iteration_limit}{integer, default = \code{50}.
 Maximum number of iterations of the refinement loop and of the passes of
@@ -161,9 +163,13 @@ otherwise. Ignored in the reduced model.}
 
 \item{sweep_limit}{integer, default = \code{100}.
 Maximum number of block sweeps in the reduced model (ignored in the full
-model). If the sweeps do not converge within it, a warning is issued and
-the last table is returned. In the reduced model, it must be a positive
-whole number (otherwise a \code{tmpinvError}); values above
+model). The sweeps stop when the change of every cell is at most
+\code{tolerance} times its own scale plus a rounding floor (times
+\eqn{q/(1 - q)} while they contract slowly by a factor \eqn{q}; see
+Details). If this is not reached within \code{sweep_limit} sweeps, a
+warning is issued and the last table is returned (\code{converged}
+\code{FALSE}). In the reduced model, it must be a positive whole number
+(otherwise a \code{tmpinvError}); values above
 \code{.Machine$integer.max} are used as \code{.Machine$integer.max}.}
 
 \item{...}{Additional arguments passed to \code{\link[rclsp]{clsp}} (of
@@ -188,6 +194,19 @@ cells).}
 to \code{replace_value} (all \code{FALSE} if none).}
 \item{\code{sweeps}}{Number of block sweeps in the reduced model
 (\code{NULL} in the full model).}
+\item{\code{converged}}{Reduced model: \code{TRUE} if the sweeps
+settled (their stopping rule was met within \code{sweep_limit}
+sweeps), every block fit of the last sweep converged and no cell was
+replaced (\code{replaced}); \code{NULL} in the full model. The totals
+and known values are not part of it (see \code{check}): an
+inconsistent table also converges.}
+\item{\code{check}}{Reduced model: a list with \code{change}, the
+stopping criterion of the last sweep (the largest change of a cell
+in units of its tolerance, times \eqn{q/(1 - q)} of a slow
+contraction; \eqn{\le 1}: settled), and \code{residual}, the largest
+residual of a total or known value of \code{x} in units of its
+tolerance (\eqn{\le 1}: met; \code{NaN} if a cell was replaced);
+\code{NULL} in the full model.}
 \item{\code{call}}{The matched call.}
 }
 A condition of class \code{"tmpinvError"} (see \code{\link{tmpinvError}})
@@ -223,12 +242,41 @@ current sums of the other blocks, together with the known values of the
 block and its bounds, without slacks. The details are:
 \itemize{
 \item \emph{Start and stop.} The sweeps start from the minimum-norm
-table of the totals, with the known values inserted and clipped to
-the bounds. They stop when the largest change of a cell between two
-sweeps is below \code{tolerance} \eqn{\cdot \max |x|}
-(\code{tolerance} for a zero table), or after \code{sweep_limit}
-sweeps with a warning. The threshold is relative, but the number of
-sweeps can still change with the units of the table.
+table of the totals, with the known values inserted (the mean of
+repeated cells) and clipped to the bounds. They stop when the change
+of every cell between two sweeps is at most \code{tolerance} times
+its own scale, the larger of \eqn{|x_{ij}|} and the terms
+\eqn{|b_k| + \sum |x|} of its smallest row, column or known value,
+plus a rounding floor \eqn{30 \epsilon \max(\|b\|_2, \max |x|)}
+(\eqn{b}: the totals and the known values), and, while the sweeps
+contract steadily by a factor \eqn{q \ge 0.5}, when the change
+times \eqn{q/(1 - q)} is; otherwise, after \code{sweep_limit}
+sweeps, a warning that reports both is issued. A tolerance of the
+largest cell, \code{tolerance} \eqn{\cdot \max |x|} (until version
+3.0.1), stopped small cells next to large ones far from the fit.
+The tolerances scale with the cells, the totals and the known
+values, so that the units of the table hardly change the number of
+sweeps.
+\item \emph{Extrapolation.} While three sweeps contract steadily by a
+factor \eqn{q} (\eqn{0.5 \le q < 1}), the table is extrapolated
+along the last sweep by \eqn{q/(1 - q)} (clipped to the bounds); the
+extrapolation is undone if the next sweep changes the table more
+than the last one did, and the sweep from it does not stop the
+sweeps.
+\item \emph{Check.} When the sweeps stop, every total and known value
+of the full table is compared with its tolerance,
+\code{sqrt(tolerance)} times its terms (as the row check of CLSP)
+plus 4 times the tolerances of the stopping rule of its cells. If
+one is unmet while the row and column totals agree (their sums
+differ by at most the smallest tolerance of a total), a warning is
+issued: known values or bounds that conflict with the totals, or
+sweeps that stopped far from the fit. Totals that disagree cannot be
+met by any table; their least-squares fit, as in the full model, is
+not warned about. The elements \code{converged} and \code{check} of
+the result describe the returned table, after the symmetrization
+(which can miss a known value whose mirror cell differs, as in the
+full model; the warning concerns the table of the sweeps) and after
+\code{replace_value}.
 \item \emph{Limit.} If every block keeps the nonzero singular
 directions needed for its least-squares update (the default cutoff
 removes only numerically negligible singular values), the sweeps
@@ -257,9 +305,9 @@ bounds by more than \code{tolerance} after the symmetrization
 \code{symmetric = TRUE}, the replaced cells are mirrored. The replaced
 cells are marked in \code{replaced}.
 
-Version 3.0.0 of \pkg{rtmpinv} implements the methodology of version
-5.0.0 of the Python package \pkg{pytmpinv} (and of \pkg{pyclsp} 5.0.0
-through \pkg{rclsp} 3.0.0).
+Version 3.1.0 of \pkg{rtmpinv} implements the methodology of version
+5.1.0 of the Python package \pkg{pytmpinv} (and of \pkg{pyclsp} 5.1.0
+through \pkg{rclsp} 3.1.0).
 }
 \section{Limitations}{
 
@@ -278,18 +326,20 @@ sweeps converge toward a least-squares fit of the full problem. This fit is
 not necessarily the minimum-norm (Step 2) solution of the full model, so
 that the estimate differs from the full-model estimate when the
 least-squares solution is not unique. The convergence is linear and can be
-slow (several dozen sweeps of one CLSP fit per block); a sweep limit
-reached issues a warning. \code{M} must select cells, \code{r} > 1 (with more
-than one block), \code{S} and grouped totals are not supported, and
-\code{result$model} holds the block fits of the last sweep only.
+slow (several dozen sweeps of one CLSP fit per block): the stopping rule
+allows for a slow contraction, the extrapolation shortens it, a sweep
+limit reached issues a warning, and a total or known value left unmet
+although the totals agree issues another (\code{check}). \code{M} must select
+cells, \code{r} > 1 (with more than one block), \code{S} and grouped totals are not
+supported, and \code{result$model} holds the block fits of the last sweep only.
 \item \strong{Blockwise rank cutoffs.} A cutoff \code{rcond} is applied to the
 singular values of each block, not of the full design, so that the sweeps
 then fit another objective than the full model with the same cutoff, and
 the result depends on the partition.
-\item \strong{Units.} The stopping threshold of the sweeps, \code{tolerance} *
-max |x|, scales with the magnitude of the table, but the number of sweeps
-can still change with its units. For 0 < alpha < 1, the Elastic Net
-estimate of Step 2 depends on the units (in the full model as well).
+\item \strong{Units.} The tolerances of the sweeps scale with the cells, the
+totals and the known values, so that the units of the table hardly change
+the number of sweeps. For 0 < alpha < 1, the Elastic Net estimate of Step
+2 depends on the units (in the full model as well).
 \item \strong{Symmetrization after the fit.} \code{symmetric = TRUE} averages
 the estimate with its transpose after the fit: asymmetric bounds can then
 be violated (the cells are set to \code{replace_value}), and known cells are

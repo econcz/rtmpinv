@@ -107,7 +107,7 @@
 #'   * \code{1} enforces a lower-than-or-equal (\eqn{\le}) condition,
 #'   * \code{-1} enforces a greater-than-or-equal (\eqn{\ge}) condition.
 #'
-#'   The first \code{length(b_row)} rows correspond to the row totals, the
+#'   The first \code{length(b_row)} rows correspond to the row totals and the
 #'   remaining \code{length(b_col)} rows to the column totals. The conditions
 #'   are imposed through slacks \eqn{\ge 0} (\code{slack_sign}): a total with
 #'   \eqn{S_{kk} = \pm 1} is free on its feasible side and remains a
@@ -317,12 +317,13 @@
 #'   correlogram of rclsp are heuristic diagnostics without statistical coverage
 #'   (see the rclsp documentation).
 #' - **Dense matrices.** All matrices are dense, and the number of
-#'   unknowns is m*p: the canonical matrix of a full model has (m + p + k) x m*p
-#'   entries, and rclsp computes its SVD and stores a (m*p) x (m*p) projector
-#'   `Z`. A 40 x 40 table takes about 2 s in the full model; much larger tables
-#'   require the reduced model or another method. In an external stress test
-#'   (peak process memory, one run each), the full model exceeded 1 GB from a 64
-#'   x 64 table on, while the reduced model completed 128 x 128 in about 200 MB.
+#'   unknowns is \eqn{m p}: the canonical matrix of a full model has
+#'   \eqn{(m + p + k) \times (m p)} entries, and rclsp computes its SVD and
+#'   stores an \eqn{(m p) \times (m p)} projector `Z`. A 40 x 40 table takes
+#'   about 2 s in the full model; much larger tables require the reduced
+#'   model or another method. In an external stress test (peak process
+#'   memory, one run each), the full model exceeded 1 GB from a 64 x 64 table
+#'   on, while the reduced model completed 128 x 128 in about 200 MB.
 #'
 #' @references
 #' Bolotov, I. (2025). CLSP: Linear Algebra Foundations of a Modular
@@ -1264,3 +1265,4 @@ summary.tmpinv <- function(object, i=NULL, ...) {
                   min(tol_k[seq_len(length(b_row) + length(b_col))]))
   list(residual=if (anyNA(e)) NaN else .ratio(e, tol_k, 0), agree=agree)
 }
+# an extra line to even the total number

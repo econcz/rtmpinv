@@ -12,8 +12,8 @@ Description: The Tabular Matrix Problems via Pseudoinverse Estimation (TMPinv)
     is a two-stage estimation method that reformulates structured table-based
     systems - such as allocation problems, transaction matrices, and
     input-output tables - as structured least-squares problems. Based on the
-    Convex Least Squares Programming (CLSP) framework (Bolotov, 2025,
-    <doi:10.3390/math13213476>), TMPinv solves systems with row and column
+    Convex Least Squares Programming (CLSP) framework of Bolotov (2025)
+    <doi:10.3390/math13213476>, TMPinv solves systems with row and column
     constraints, known cells, block structure, and optionally reduced
     dimensionality by (1) constructing a canonical constraint form and
     applying a pseudoinverse-based projection, followed by (2) a

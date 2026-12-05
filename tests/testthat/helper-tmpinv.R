@@ -44,17 +44,17 @@ X_AP_NN <- matrix(c(0.0, .50,  .50,                    # min-norm, x >= 0
     }
     if (dmax < 1e-14) break
   }
-  F  <- (z > lb + 1e-9) & (z < ub - 1e-9)              # free set
-  zp <- z
-  zp[!F] <- pmin(pmax(z[!F], lb[!F]), ub[!F])
-  zp[!F & abs(z - lb) <= 1e-9] <- lb[!F & abs(z - lb) <= 1e-9]
-  zp[!F & abs(z - ub) <= 1e-9] <- ub[!F & abs(z - ub) <= 1e-9]
-  if (any(F)) {
-    s     <- svd(A[, F, drop=FALSE])
-    k     <- s$d > 1e-12 * s$d[1]
-    zp[F] <- s$v[, k, drop=FALSE] %*%
-             (crossprod(s$u[, k, drop=FALSE],
-                        b - A[, !F, drop=FALSE] %*% zp[!F]) / s$d[k])
+  free <- (z > lb + 1e-9) & (z < ub - 1e-9)            # free set
+  zp   <- z
+  zp[!free] <- pmin(pmax(z[!free], lb[!free]), ub[!free])
+  zp[!free & abs(z - lb) <= 1e-9] <- lb[!free & abs(z - lb) <= 1e-9]
+  zp[!free & abs(z - ub) <= 1e-9] <- ub[!free & abs(z - ub) <= 1e-9]
+  if (any(free)) {
+    s        <- svd(A[, free, drop=FALSE])
+    k        <- s$d > 1e-12 * s$d[1]
+    zp[free] <- s$v[, k, drop=FALSE] %*%
+                (crossprod(s$u[, k, drop=FALSE],
+                           b - A[, !free, drop=FALSE] %*% zp[!free]) / s$d[k])
   }
   r_cd <- sqrt(sum((b - A %*% z)^2))
   r_p  <- sqrt(sum((b - A %*% zp)^2))

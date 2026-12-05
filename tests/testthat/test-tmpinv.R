@@ -6,7 +6,7 @@
 # 0. Package under test
 test_that("the package under test has version 3.1.0", {
   expect_identical(as.character(utils::packageVersion("rtmpinv")), "3.1.0")
-  expect_identical(utils::packageVersion("rclsp")$major, 3L)
+  expect_true(utils::packageVersion("rclsp") >= "3.1.0")
 })
 
 # 1. Full model with known totals

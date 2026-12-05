@@ -23,6 +23,12 @@ stopping rule of the reduced model) and requires rclsp 3.1.0 (as pyclsp
   attained by the Elastic Net and Ridge tables), and the solver returns one
   of them; the README now says so, instead of suggesting that α = 0 selects
   a different fit. Found in an external review (of pytmpinv).
+* Documentation and tests for the CRAN submission: the "Dense matrices"
+  limitation of `?tmpinv` writes the products of m and p as in the rest of the
+  page (Markdown had set them in italics); the description of `S` is reworded
+  to fit the PDF manual; the reference in DESCRIPTION has the form
+  `Bolotov (2025) <doi:...>`; the tests require rclsp ≥ 3.1.0 instead of major
+  version 3 and no longer use `F` as a variable name.
 
 ## Fixed
 * Reduced model: the sweeps stopped when the largest change of a cell was
